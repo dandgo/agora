@@ -6,9 +6,9 @@ Based on [Andrej Karpathy's approach](https://x.com/karpathy/status/203980565952
 
 ## Vision
 
-Raw research material (articles, papers, repos, datasets, images) is dropped into `raw/`. A ReAct agent autonomously ingests, structures, and cross-references it into interlinked markdown wiki articles. Over time, the wiki becomes a self-maintaining knowledge base.
+Drop raw material (articles, papers, repos, datasets, images) into `raw/`. A ReAct agent ingests, structures, and cross-references it into interlinked markdown wiki articles. The wiki becomes a self-maintaining, accretive knowledge base.
 
-> **This is NOT a RAG system.** No vector database, no embeddings, no retrieval pipeline. The `.md` wiki files *are* the context. The agent reads markdown directly — indexes, summaries, and articles — to locate and synthesize information.
+> **Not a RAG system.** No vector store, no embeddings, no retrieval pipeline. The `.md` files *are* the context — the agent reads indexes, summaries, and articles directly.
 
 ## Architecture
 
@@ -28,15 +28,11 @@ Sources --> raw/ --[ingest]--> [ReAct Agent] --[compile]--> wiki/ (.md)
 
 ### 1. Ingest Pipeline
 
-**Trigger**: `watchdog` filesystem watcher monitors `raw/` for new files.
-
-**Deduplication**: SHA-256 content hash checked against SQLite state DB; duplicates skipped.
-
-**Normalization**: sources converted to markdown before LLM processing.
-
-**Sidecar metadata**: optional `.meta.yaml` per raw file (source URL, priority, notes — see [Sidecar Metadata](#sidecar-metadata)).
-
-**Web clipping**: Obsidian Web Clipper or equivalent.
+- **Trigger**: `watchdog` monitors `raw/` for new files
+- **Deduplication**: SHA-256 content hash against SQLite; duplicates skipped
+- **Normalization**: convert to markdown before LLM processing
+- **Sidecar metadata**: optional `.meta.yaml` per raw file (see [Sidecar Metadata](#sidecar-metadata))
+- **Web clipping**: Obsidian Web Clipper or equivalent
 
 #### Supported Input Formats
 
@@ -49,24 +45,22 @@ Sources --> raw/ --[ingest]--> [ReAct Agent] --[compile]--> wiki/ (.md)
 
 ### 2. ReAct Agent
 
-Central orchestrator implementing Reason+Act:
+Central orchestrator implementing the Reason+Act loop:
 
 1. **Observe** — detect new/changed files in `raw/`
-2. **Think** — classify content, identify relationships, extract concepts
-3. **Act** — create/update wiki pages, update indexes, insert backlinks
+2. **Think** — classify content, extract concepts, identify relationships
+3. **Act** — create/update articles, indexes, and backlinks
 4. **Reflect** — verify output consistency
 
-**Per-operation context is O(1) relative to wiki size:**
+**O(1) context per operation** — context scales with task complexity, not wiki size:
 
-1. **Startup**: load `_index.md` + `_categories.md` (lightweight navigational context)
-2. **Per file**: read raw file → consult index for related articles → read only those articles
-3. **Q&A**: read index → follow relevant links → read target articles
-
-A 10,000-article wiki costs the same per-operation as a 100-article wiki.
+1. **Startup**: load `_index.md` + `_categories.md` (navigational context only)
+2. **Per file**: raw file → index lookup → read only related articles
+3. **Q&A**: index → follow links → read target articles
 
 ### 3. Knowledge Store (Wiki)
 
-A directory of `.md` files owned and maintained solely by the agent:
+Agent-owned `.md` directory:
 
 ```
 wiki/
@@ -78,35 +72,30 @@ wiki/
     summary-of-paper-x.md
 ```
 
-- **Articles**: one per concept/topic, with YAML frontmatter ([schema below](#article-schema))
-- **Index files**: auto-generated listings with summaries
+- **Articles**: one per concept/topic, YAML frontmatter ([schema](#article-schema))
+- **Indexes**: auto-generated listings with summaries
 - **Backlinks**: bidirectional `[[wikilinks]]`
-- **Categories**: hierarchical concept taxonomy
+- **Categories**: hierarchical taxonomy
 
 ### 4. Q&A System
 
-- Accepts queries against the wiki
-- Agent researches answers using wiki content
-- Outputs: markdown, Marp slides, or matplotlib charts
-- Answers persisted back into the wiki (knowledge accretion)
+- Agent answers queries by traversing wiki content
+- Output formats: markdown, Marp slides, matplotlib charts
+- Answers persist back into the wiki (accretion)
 
 ### 5. Linting / Health Checks
 
-Periodic LLM passes to:
-- Detect cross-article inconsistencies
-- Impute missing data (with web search if available)
-- Discover new cross-article connections
-- Validate link integrity and sweep for missing backlinks
+Periodic LLM sweeps:
+- Detect cross-article inconsistencies and impute missing data
+- Discover new cross-references and validate link integrity
 - Suggest follow-up questions
 
 ### 6. Dashboard (CLI/TUI via `rich`/`textual`)
 
-- **Status**: daemon health, last processing time, pending queue
-- **Wiki stats**: article count, word count, recent additions, orphans
-- **Processing log**: real-time agent actions with rationale
-- **Manual triggers**: recompile, lint, Q&A
-- **Search**: query wiki from the panel
-- **Configuration**: LLM provider/model, chunking params, watched folders
+- **Status**: daemon health, queue depth, last processed file
+- **Stats**: article/word counts, recent additions, orphans
+- **Log**: real-time agent actions with rationale
+- **Controls**: recompile, lint, Q&A, search, config
 
 ## Requirements
 
@@ -179,36 +168,36 @@ Periodic LLM passes to:
 
 ### Context-Aware Chunking
 
-Chunk size is computed dynamically as a proportion of the model's context window:
+Chunk size computed dynamically from the model's context window:
 
-- Available context = model window - system prompt - index overhead - output reserve
-- Chunk size = available context x 0.6 (40% reserved for reasoning + cross-references)
+- `available_tokens = context_window - system_prompt - index_overhead - output_reserve`
+- `chunk_size = available_tokens × 0.6` (40% reserved for reasoning + cross-references)
 
-**Context window discovery**: `litellm` → `llm.context_window_override` config → 8,192-token fallback.
+**Context window resolution**: `litellm` → `llm.context_window_override` → 8,192-token fallback.
 
 | Strategy | Use case |
 |----------|----------|
 | **Context-aware chunking** | Default — adapts to model context window |
-| **Map-reduce** | Very large docs — process chunks independently, aggregate |
-| **Hierarchical summarization** | Deeply structured docs (papers, textbooks) — recursive |
+| **Map-reduce** | Large docs — process chunks independently, aggregate |
+| **Hierarchical summarization** | Structured docs (papers, textbooks) — recursive |
 
 ### Incremental Processing
 
-Incremental by default — only new/changed files and affected pages are processed. Full recompile via `agora process --all` for post-model-change consistency. Processing order: sequential FIFO by file mtime. Future: parallel processing with file-level locking.
+Incremental by default — only new/changed files and affected articles reprocessed. Full recompile via `agora process --all` (e.g., after model change). Processing order: sequential FIFO by `mtime`. Future: parallel processing with file-level locking.
 
 ### Conflict Resolution
 
-- **Canonical authority**: most authoritative source is primary; conflicts presented with attribution, not discarded
-- **Provenance tracking**: every claim maps to its source via "Sources" section
+- **Canonical authority**: most authoritative source is primary; conflicts attributed, not discarded
+- **Provenance**: every claim traces to its source via frontmatter `sources`
 - **Conflict markers**: contradictions flagged explicitly — never silently resolved
-- **Duplicate merging**: overlapping sources merged into single concept articles with source attribution
+- **Deduplication**: overlapping sources merged into single articles with attribution
 
-### Wiki Format — Obsidian-Native
+### Wiki Format — Obsidian-Compatible
 
-- **Links**: `[[wikilinks]]` (not standard markdown links)
-- **Frontmatter**: YAML properties block
-- **Tags**: `#tag` format, declared in frontmatter
-- **Structure**: Obsidian vault-compatible
+- `[[wikilinks]]` (not standard markdown links)
+- YAML frontmatter for structured metadata
+- `#tag` format declared in frontmatter
+- Full Obsidian vault compatibility
 
 ### Article Schema
 
@@ -242,7 +231,7 @@ confidence: high | medium | low
 
 ### Index Structure
 
-Master index (`wiki/_index.md`):
+`wiki/_index.md`:
 
 ```markdown
 ---
@@ -264,28 +253,27 @@ total_articles: 347
 - ... (see [[_cat_machine-learning]] for all 45 articles)
 ```
 
-When a category exceeds ~30 articles, a sub-index (`wiki/_cat_<category>.md`) is created to keep the master index within context window limits.
+Categories exceeding ~30 articles spill into sub-indexes (`wiki/_cat_<category>.md`) to bound index size.
 
 ### Backlink Maintenance
 
-Two-phase approach:
-1. **On write**: scan new article for concepts matching existing titles → insert `[[wikilinks]]` and update `related` frontmatter in referenced articles
-2. **Periodic sweep** (lint): full-wiki scan for missing cross-references, catching links to articles created *after* the referrer
+1. **On write**: scan new article for concept matches → insert `[[wikilinks]]`, update `related` frontmatter in both directions
+2. **Periodic sweep** (lint): full scan for missing cross-references (catches links to articles created *after* the referrer)
 
 ### Error Handling & Recovery
 
-- **Retry**: exponential backoff for transient LLM failures (configurable max retries + backoff base)
-- **Atomic writes**: write to temp file + `os.rename()` — no partial wiki corruption, safe for file-sync tools
-- **Dead-letter queue**: files failing 3+ attempts moved to `raw/_failed/` with error log
-- **Processing state**: per-file in SQLite (`pending` | `processing` | `done` | `failed`) with timestamps, token counts, and error messages
+- **Retry**: exponential backoff for transient LLM failures (configurable max retries + base delay)
+- **Atomic writes**: temp file + `os.rename()` — no partial corruption, file-sync safe
+- **Dead-letter queue**: files failing max retries → `raw/_failed/` with error log
+- **State machine**: per-file in SQLite (`pending` → `processing` → `done` | `failed`) with timestamps, token counts, error messages
 
 ### Offline Resilience
 
 When the LLM provider is unreachable:
 1. New files queued as `pending` in SQLite
-2. Health-check retry loop pings provider every 60s (configurable)
-3. Resumes processing on successful ping
-4. Daemon stays running — logs warning on failure, notice on recovery
+2. Health-check poll every 60s (configurable)
+3. Resume processing on successful probe
+4. Daemon stays alive — logs warning on failure, notice on recovery
 
 ### Token Budget & Cost Guardrails
 
@@ -296,36 +284,35 @@ When the LLM provider is unreachable:
 | **Session** | Max spend per daemon run (start → stop) |
 | **Alerts** | Warning at 80% of any limit (configurable threshold) |
 
-On exhaustion: daemon **pauses** (does not exit), pending files stay queued, log explains which limit was hit. Resumes on budget reset or manual override.
+On exhaustion: daemon **pauses** (does not exit), pending files remain queued, log identifies the exhausted limit. Resumes on budget reset or manual override.
 
 ### Source Retraction
 
 `agora retract <file>`:
-1. Look up content hash and processing history in SQLite
-2. Scan wiki articles whose `sources` frontmatter references the file
-3. **Single-source articles**: mark as `stub` with `[retracted source]` notice
+1. Look up content hash and provenance in SQLite
+2. Find wiki articles referencing the file in `sources` frontmatter
+3. **Single-source articles**: demote to `stub`, add `[retracted source]` notice
 4. **Multi-source articles**: rewrite excluding retracted source
 5. Update `_index.md` and backlinks
 6. Move raw file to `raw/_retracted/`
 
 ### Startup Catch-up
 
-Before entering watch mode the daemon reconciles state:
+Before entering watch mode, the daemon reconciles state:
 1. Scan `raw/` (excluding `_failed/`, `_retracted/`)
-2. Diff against SQLite state for `pending` or unseen files
-3. Compute SHA-256 hashes to detect modifications while daemon was down
-4. Queue unprocessed/modified files FIFO by mtime
-5. Drain catch-up queue, then transition to live watching
+2. Diff against SQLite for `pending` or unseen files
+3. SHA-256 hash comparison to detect offline modifications
+4. Queue unprocessed/modified files FIFO by `mtime`
+5. Drain catch-up queue, then enter watch mode
 
 ### CLI/Daemon Write Coordination
 
-Write commands (`process`, `lint`, `retract`, `archive`) coordinate via advisory file lock:
-- Daemon holds `<wiki_path>/.agora.lock` during writes
-- CLI commands block until lock release (configurable timeout)
+Write commands (`process`, `lint`, `retract`, `archive`) coordinate via advisory file lock (`<wiki_path>/.agora.lock`):
+- Daemon holds lock during writes; CLI blocks until release (configurable timeout)
 - CLI acquires lock directly if no daemon is running
 - Stale lock detection via PID stored in lock file
 
-Read-only commands (`status`, `stats`, `search`, `config`, `dry-run`, `logs`) never acquire the lock.
+Read-only commands (`status`, `stats`, `search`, `config`, `dry-run`, `logs`) bypass the lock.
 
 ### Sidecar Metadata
 
@@ -343,25 +330,23 @@ All fields optional. If absent, agent infers from content.
 
 ### Security
 
-- **Input sanitization**: validate file types, reject executables
-- **Prompt injection defense**: raw content placed in user message with clear delimiters, never in system prompt
-- **API key management**: environment variables or `.env`, never in wiki
-- **File permissions**: daemon runs with least privilege
+- **Input sanitization**: allowlisted file types; reject executables
+- **Prompt injection defense**: raw content in user message with delimiters, never in system prompt
+- **API keys**: environment variables or `.env`; never committed to wiki
+- **Least privilege**: daemon runs with minimal file permissions
 
 ### Observability
 
-Structured metrics in SQLite:
+Structured metrics in SQLite, surfaced via `agora stats` and the dashboard:
 
 | Metric | Description |
 |--------|-------------|
 | `processing_time_ms` | Wall-clock time per raw file |
 | `tokens_input` / `tokens_output` | Per-operation token counts |
 | `estimated_cost_usd` | Per-operation cost estimate |
-| `success_count` / `failure_count` | Rolling counts by time range |
+| `success_count` / `failure_count` | Rolling counts by time window |
 | `articles_created` / `articles_updated` | Per-operation and cumulative |
 | `avg_article_word_count` | Updated on each write |
-
-Surfaced via `agora stats` and the dashboard.
 
 ### Testing Strategy
 
@@ -371,26 +356,24 @@ Surfaced via `agora stats` and the dashboard.
 | **Integration** | Full pipeline: raw → wiki article, backlinks, index updates, retraction | Mock LLM with canned responses |
 | **Golden-file** | Format conversion (Tier 1-3): known inputs → expected markdown | Snapshot comparison |
 
-LLM output quality is non-deterministic — the lint system (FR-09) serves as the runtime quality check.
+LLM output is non-deterministic — lint (FR-09) serves as the runtime quality gate.
 
 ### Deployment
 
 - **Install**: `pip install agora-kb` or `pipx install agora-kb`
-- **CLI**: `agora start` (daemon), `agora stop`, Ctrl+C for graceful shutdown
-- **Daemon**: long-running Python process; no container or service manager required
-- **Graceful shutdown**: finishes current file, then exits
+- **Daemon**: long-running process; no container required. Ctrl+C / `agora stop` for graceful shutdown (finishes current file)
 - **Logging**: file-based with rotation
 
 ### Versioning & Backup
 
-- No built-in version history — agent replaces articles on rewrite
+- No built-in version history — articles replaced on rewrite
 - Provenance tracked via frontmatter (`sources`, `date_modified`)
-- Wiki is a plain directory — compatible with Obsidian Sync, Google Drive, git, etc.
-- Atomic writes prevent sync conflicts from partial writes
+- Plain directory — compatible with Obsidian Sync, Google Drive, git, etc.
+- Atomic writes prevent file-sync conflicts
 
 ## Configuration
 
-Layered: `~/.agora/settings.json` (user defaults) → `.agora/settings.json` (project overrides) → CLI flags.
+Layered precedence: CLI flags > `.agora/settings.json` (project) > `~/.agora/settings.json` (user defaults).
 
 ```json
 {
