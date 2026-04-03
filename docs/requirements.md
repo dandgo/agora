@@ -29,7 +29,7 @@ Sources --> raw/ --[ingest]--> [ReAct Agent] --[compile]--> wiki/ (.md)
 ### 1. Ingest Pipeline
 
 - **Trigger**: `watchdog` monitors `raw/` for new files
-- **Deduplication**: SHA-256 content hash against SQLite; duplicates skipped
+- **Identity**: file path (`files.path` in SQLite). SHA-256 hash detects content changes — same path + different hash triggers re-ingest; same hash across any path is a duplicate and skipped
 - **Normalization**: convert to markdown before LLM processing
 - **Sidecar metadata**: optional `.meta.yaml` per raw file (see [Sidecar Metadata](#sidecar-metadata))
 - **Web clipping**: Obsidian Web Clipper or equivalent
@@ -114,6 +114,7 @@ Periodic LLM sweeps:
 | FR-09 | Periodic lint passes for consistency | Should |
 | FR-10 | CLI search over wiki content | Could |
 | FR-11 | Output formats: Marp slides, matplotlib charts | Could |
+| FR-12 | `agora archive` — move stale/orphaned articles to `wiki/_archive/` | Should |
 | FR-13 | CLI/TUI dashboard: status, stats, processing logs | Should |
 | FR-14 | Dashboard manual triggers: recompile, lint, Q&A | Should |
 | FR-15 | Dynamic chunk sizing relative to model context window | Must |
@@ -125,7 +126,7 @@ Periodic LLM sweeps:
 | FR-21 | Optional sidecar `.meta.yaml` for raw file metadata | Could |
 | FR-22 | Configurable wiki language — agent translates source material | Should |
 | FR-23 | `agora stats` command | Could |
-| FR-24 | SHA-256 deduplication — skip already-processed files | Must |
+| FR-24 | SHA-256 change detection — skip unchanged files, re-ingest modified, deduplicate identical content | Must |
 | FR-25 | `agora retract <file>` traces provenance, flags/rewrites affected articles | Should |
 | FR-26 | Daemon catch-up: scan `raw/` for unprocessed files before entering watch mode | Must |
 | FR-27 | File-based lock for CLI/daemon write coordination | Must |
@@ -185,12 +186,25 @@ Chunk size computed dynamically from the model's context window:
 
 Incremental by default — only new/changed files and affected articles reprocessed. Full recompile via `agora process --all` (e.g., after model change). Processing order: sequential FIFO by `mtime`. Future: parallel processing with file-level locking.
 
+### Content Update Strategy
+
+When the daemon detects a modified raw file (SHA-256 mismatch):
+
+| Scenario | Behavior |
+|----------|----------|
+| **Raw file modified** | Full re-ingest. Single-source articles overwritten; multi-source articles rewritten with all current sources. |
+| **Raw file deleted** | No automatic action. Use `agora retract <file>` for controlled removal. |
+| **Model changed** | `agora process --all` for full recompile. |
+
+No incremental merge — the LLM rewrites the full article each time. This keeps the pipeline idempotent.
+
 ### Conflict Resolution
 
 - **Canonical authority**: most authoritative source is primary; conflicts attributed, not discarded
 - **Provenance**: every claim traces to its source via frontmatter `sources`
 - **Conflict markers**: contradictions flagged explicitly — never silently resolved
 - **Deduplication**: overlapping sources merged into single articles with attribution
+- **Concept merging**: when multiple raw files map to the same concept, the agent merges into a single article with all files in `sources`. The agent consults `_index.md` before creating new articles to detect existing matches.
 
 ### Wiki Format — Obsidian-Compatible
 
@@ -229,6 +243,13 @@ confidence: high | medium | low
 | `date_modified` | Yes | ISO 8601 date |
 | `confidence` | No | Defaults to `medium` |
 
+**Confidence scoring**:
+- `high` — peer-reviewed source, consistent with existing articles, unambiguous
+- `medium` (default) — credible source but unverified, or minor ambiguity
+- `low` — informal source (tweet, forum post), contradicts existing articles, or speculative
+
+The agent upgrades confidence when additional sources corroborate a claim.
+
 ### Index Structure
 
 `wiki/_index.md`:
@@ -255,10 +276,28 @@ total_articles: 347
 
 Categories exceeding ~30 articles spill into sub-indexes (`wiki/_cat_<category>.md`) to bound index size.
 
+**Category management**: categories are emergent — the agent creates them during ingestion. `agora init` seeds from `categories.seed` config (default: empty). The agent must consult `_categories.md` before creating a new category and prefer existing parents. Lint (FR-09) flags categories with fewer than 2 articles for potential merge.
+
 ### Backlink Maintenance
 
 1. **On write**: scan new article for concept matches → insert `[[wikilinks]]`, update `related` frontmatter in both directions
 2. **Periodic sweep** (lint): full scan for missing cross-references (catches links to articles created *after* the referrer)
+
+### Search vs. Ask
+
+**`agora search <query>`** — deterministic, no LLM call:
+1. SQLite FTS5 virtual table over article frontmatter (`title`, `tags`, `categories`) and body text
+2. FTS index rebuilt incrementally on each article write
+3. Returns ranked list: title, matched snippet, relevance score
+4. Supports prefix queries and boolean operators (`AND`, `OR`, `NOT`)
+
+**`agora ask "<question>"`** — LLM-powered Q&A:
+1. FTS narrows candidate articles (top N by relevance)
+2. Agent reads candidates, follows `[[wikilinks]]` as needed
+3. LLM synthesizes answer with source citations
+4. Answer optionally persists into the wiki (FR-08)
+
+Key difference: `search` is instant local lookup; `ask` is an LLM reasoning pass over search results.
 
 ### Error Handling & Recovery
 
@@ -266,6 +305,53 @@ Categories exceeding ~30 articles spill into sub-indexes (`wiki/_cat_<category>.
 - **Atomic writes**: temp file + `os.rename()` — no partial corruption, file-sync safe
 - **Dead-letter queue**: files failing max retries → `raw/_failed/` with error log
 - **State machine**: per-file in SQLite (`pending` → `processing` → `done` | `failed`) with timestamps, token counts, error messages
+
+### SQLite State Schema
+
+Single database at `<project>/.agora/state.db`. Forward-only — no retroactive migrations (NFR-15).
+
+**`files`** — per-file processing state and deduplication:
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER PK | Auto-increment |
+| `path` | TEXT UNIQUE | Relative path under `raw/` |
+| `sha256` | TEXT NOT NULL | Content hash for deduplication |
+| `status` | TEXT NOT NULL | `pending` / `processing` / `done` / `failed` |
+| `error` | TEXT | Last error message (if `failed`) |
+| `retries` | INTEGER DEFAULT 0 | Attempt count |
+| `created_at` | TEXT | ISO 8601 — first seen |
+| `updated_at` | TEXT | ISO 8601 — last state change |
+
+**`metrics`** — per-operation observability (FR-29):
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER PK | Auto-increment |
+| `file_id` | INTEGER FK | References `files.id` |
+| `tokens_input` | INTEGER | Input tokens consumed |
+| `tokens_output` | INTEGER | Output tokens consumed |
+| `estimated_cost_usd` | REAL | Estimated cost |
+| `processing_time_ms` | INTEGER | Wall-clock duration |
+| `articles_created` | INTEGER | Count |
+| `articles_updated` | INTEGER | Count |
+| `timestamp` | TEXT | ISO 8601 |
+
+**`budgets`** — rolling budget tracking:
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER PK | Auto-increment |
+| `scope` | TEXT NOT NULL | `daily` / `session` |
+| `window_start` | TEXT | ISO 8601 |
+| `tokens_used` | INTEGER | Cumulative tokens |
+| `cost_usd` | REAL | Cumulative cost |
+
+**`search_fts`** — FTS5 virtual table (rebuilt incrementally on article write):
+
+Columns: `article_path`, `title`, `tags`, `categories`, `body`. Tokenizer: `porter unicode61`.
+
+Indexes: `files(sha256)`, `files(status)`, `metrics(file_id)`, `budgets(scope, window_start)`.
 
 ### Offline Resilience
 
@@ -296,14 +382,35 @@ On exhaustion: daemon **pauses** (does not exit), pending files remain queued, l
 5. Update `_index.md` and backlinks
 6. Move raw file to `raw/_retracted/`
 
+### Archive
+
+`agora archive` moves stale or orphaned articles to `wiki/_archive/`:
+
+| Criterion | Definition |
+|-----------|------------|
+| **Stale** | `status: stub` and not updated in N days (default: 180 via `archive.stale_days`) |
+| **Orphaned** | Every source in frontmatter has been retracted or deleted from `raw/` |
+
+Behavior:
+1. Scan all articles; evaluate stale/orphan criteria
+2. Move matched articles to `wiki/_archive/` (preserving subdirectory structure)
+3. Remove from `_index.md` and `_categories.md`
+4. Strip `[[wikilinks]]` to archived articles from remaining articles; leave `<!-- archived: title -->` comment
+5. `--dry-run` lists candidates without moving
+
+Archived articles are not deleted — restore by moving back to `wiki/`.
+
 ### Startup Catch-up
 
 Before entering watch mode, the daemon reconciles state:
 1. Scan `raw/` (excluding `_failed/`, `_retracted/`)
-2. Diff against SQLite for `pending` or unseen files
-3. SHA-256 hash comparison to detect offline modifications
-4. Queue unprocessed/modified files FIFO by `mtime`
-5. Drain catch-up queue, then enter watch mode
+2. For each file, look up `path` in SQLite:
+   - **Not found** → new file, queue for processing
+   - **Found, status `pending`/`processing`/`failed`** → incomplete, re-queue (regardless of hash)
+   - **Found, status `done`, hash matches** → unchanged, skip
+   - **Found, status `done`, hash differs** → modified while daemon was down, queue for re-ingest
+3. Queue ordered FIFO by `mtime`
+4. Drain catch-up queue, then enter watch mode
 
 ### CLI/Daemon Write Coordination
 
@@ -313,6 +420,8 @@ Write commands (`process`, `lint`, `retract`, `archive`) coordinate via advisory
 - Stale lock detection via PID stored in lock file
 
 Read-only commands (`status`, `stats`, `search`, `config`, `dry-run`, `logs`) bypass the lock.
+
+**Lock timeout**: CLI waits up to `lock.timeout_seconds` (default: 30). On expiry, the command exits non-zero with a message identifying the lock holder (PID, start time). The lock is never forcibly broken — the user retries or runs `agora stop`.
 
 ### Sidecar Metadata
 
@@ -378,9 +487,9 @@ Layered precedence: CLI flags > `.agora/settings.json` (project) > `~/.agora/set
 ```json
 {
   "llm": {
-    "provider": "anthropic",
-    "model": "claude-sonnet-4-20250514",
-    "api_key_env": "ANTHROPIC_API_KEY",
+    "provider": "anthropic | openai | ollama | openrouter",
+    "model": "your-model-id",
+    "api_key_env": "LLM_API_KEY",
     "context_window_override": null
   },
   "wiki": {
@@ -405,6 +514,15 @@ Layered precedence: CLI flags > `.agora/settings.json` (project) > `~/.agora/set
     "retry_backoff_base_seconds": 2,
     "health_check_interval_seconds": 60
   },
+  "archive": {
+    "stale_days": 180
+  },
+  "lock": {
+    "timeout_seconds": 30
+  },
+  "categories": {
+    "seed": []
+  },
   "logging": {
     "level": "info",
     "file": "~/.agora/agora.log",
@@ -418,11 +536,13 @@ Layered precedence: CLI flags > `.agora/settings.json` (project) > `~/.agora/set
 
 ```
 agora init                    # Scaffold directory structure + default config
-agora start                   # Start daemon (watches raw/)
+agora start                   # Start daemon (watches raw/, daemonizes)
+agora start --foreground      # Foreground mode (no daemonize; stdout logging)
 agora stop                    # Graceful shutdown (finishes current file)
 agora status                  # Daemon health, queue size, last processed file
 agora process <file>          # Process specific file (bypasses queue)
 agora process --all           # Full recompile — reprocess all raw files
+agora process --dry-run <file> # Alias for `agora dry-run <file>`
 agora search <query>          # Search wiki content
 agora lint                    # Run consistency checks
 agora archive                 # Move stale/orphaned articles to wiki/_archive/
