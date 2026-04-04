@@ -48,7 +48,7 @@ The agent operates through a fixed set of tools. Each tool has a typed signature
 
 **Path validation:** The `write_article` tool validates the `path` parameter before writing (after str→Path conversion):
 1. Path must be relative (no leading `/`)
-2. Path must start with `wiki/concepts/` or `wiki/sources/`
+2. Path must start with an allowed prefix: `wiki/concepts/` or `wiki/sources/` (configurable list; additional prefixes like `wiki/qa/` can be added via config or code change without modifying the validation logic)
 3. Path must not contain `..` components
 4. Filename must match slug format: lowercase alphanumeric + hyphens, ending in `.md`
 5. Violations return a tool error (not a fatal error) — the agent can retry with a corrected path.
@@ -99,7 +99,10 @@ class AgentResult:
     articles_created: list[WriteResult]
     articles_updated: list[WriteResult]
     concepts_extracted: list[str]
-    relationship_hints: list[tuple[str, str]]  # (source_article, target_article) — informational only, used for metrics/logging. NOT consumed by S07 — S07 extracts operational relationships from [[wikilinks]] deterministically (ADR-005).
+    # relationship_hints removed — relationships are derived solely from [[wikilinks]]
+    # in article bodies by S07 (ADR-005). A separate relationship data source would
+    # create reconciliation ambiguity with no clear invariant. Metrics on relationships
+    # should be derived post-write from the wikilinks S07 extracts.
     warnings: list[str]
 ```
 
@@ -108,7 +111,7 @@ class AgentResult:
 The ReAct loop terminates when any of these conditions is met:
 
 1. **Agent calls `finish`** — normal completion. The agent has processed the input, written articles, and produced an `AgentResult`.
-2. **Max iterations reached** — hard limit of **10 iterations per file** (configurable via `processing.max_agent_iterations`). On limit hit: run cleanup — call `update_index` for any articles written but not yet indexed (prevents orphan articles). Save partial progress, log a warning, and return whatever `AgentResult` has been accumulated. The file is marked `done` (not `failed`) if at least one article was written, otherwise `failed`.
+2. **Max iterations reached** — hard limit of **10 iterations per file** (configurable via `processing.max_agent_iterations`). On limit hit: run cleanup — call `update_index` for any articles written but not yet indexed (prevents orphan articles). **Index tracking**: The agent loop maintains a set of `articles_written` (paths) and a set of `articles_indexed` (paths updated via `update_index`). On max-iteration cleanup, the difference (`articles_written - articles_indexed`) identifies articles needing index entries. Save partial progress, log a warning, and return whatever `AgentResult` has been accumulated. The file is marked `done` (not `failed`) if at least one article was written, otherwise `failed`.
 3. **Token budget exceeded** — the per-file token budget (S10) is checked before each iteration. If exceeded: call `finish` with partial results.
 4. **Fatal tool error** — `write_article` or `update_index` failure escalates to S09 error handler. The loop terminates and the file is marked `failed`.
 5. **Context window exceeded** — If S06a raises `ContextWindowExceededError` during an LLM call, S06 catches it and raises `ReChunkRequired(current_chunk_size)`. S08 catches `ReChunkRequired`, re-invokes S06a's chunking engine with `chunk_size / 2`, and re-runs the agent on the smaller chunks. Maximum re-chunk depth: 2 (defined in S06a). If depth 2 still fails, the file is classified as a permanent error.
@@ -131,8 +134,8 @@ The ReAct loop accumulates tool calls and results across iterations. Without man
 **Strategy: Sliding window with compressed observations**
 
 1. **System prompt + current user message**: Always retained in full.
-2. **Tool call history**: The last 3 iterations are retained verbatim. Earlier iterations are compressed **deterministically** (no LLM call) to a single-line summary: `"[Turn N] Called {tool_name}({args_truncated_50_tokens}) → {result_truncated_50_tokens}"`. Args and results are truncated to 50 tokens each via `litellm.token_counter()` slicing.
-3. **Token cap**: Before each iteration, measure total conversation tokens via `litellm.token_counter()`. If total exceeds `available_tokens` (from S06a budget), compress the oldest uncompressed iteration. If still over budget after compressing all iterations, truncate `read_article` results to their first 500 tokens.
+2. **Tool call history**: The last 3 iterations are retained verbatim. Earlier iterations are compressed **deterministically** (no LLM call) to a single-line summary: `"[Turn N] Called {tool_name}({args_truncated_50_tokens}) → {result_truncated_50_tokens}"`. Args and results are truncated to 50 tokens each via `litellm.token_counter()` slicing. **Exception**: `read_article` results for the most recent 5 articles read are retained in full regardless of iteration age, since article content is the agent's primary working memory.
+3. **Token cap**: Before each iteration, measure total conversation tokens via `litellm.token_counter()`. If total exceeds `available_tokens` (from S06a budget), compress the oldest uncompressed iteration (excluding retained `read_article` results). If still over budget after compressing all iterations, truncate retained `read_article` results to their first 500 tokens, oldest first.
 4. **Index context**: `_index.md` and `_categories.md` content loaded at iteration 1 is retained throughout (not re-loaded).
 
 This ensures the agent always has recent context for reflection while staying within the model's context window.
@@ -143,7 +146,7 @@ When the agent extracts a concept from raw content, it determines whether to cre
 
 1. **Exact slug match**: slugify the concept title (`kebab-case`, lowercase, strip punctuation) and check if `wiki/concepts/<slug>.md` or `wiki/sources/<slug>.md` exists on disk.
 2. **Index title search**: search `_index.md` for the concept title (case-insensitive substring match).
-3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)`. **Bootstrap note**: During first-file processing, FTS is empty — `search_wiki` returns no results. In this case, fall back to a directory scan of `wiki/concepts/` and `wiki/sources/` for title matching (step 2 covers this). This is a known limitation that resolves itself after the first file is processed. Results are ranked by FTS5 BM25 score (more negative = better match). The top result is considered a match if its rank is below the **match threshold** (configurable, default rank `< -1.0`). Scores between -1.0 and -0.5 trigger LLM confirmation (step 4).
+3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)`. **Bootstrap note**: During first-file processing, FTS is empty — `search_wiki` returns no results. In this case, fall back to a directory scan of `wiki/concepts/` and `wiki/sources/` for title matching (step 2 covers this). This is a known limitation that resolves itself after the first file is processed. Results are ranked by FTS5 BM25 score (more negative = better match). The top result is considered a match if its rank is below the **match threshold** (configurable, default rank `< -1.0`). Scores between -1.0 and -0.5 trigger LLM confirmation (step 4). **BM25 threshold caveat**: BM25 scores are not normalized — they depend on corpus size, document length, and term frequency. The default thresholds are tuned for a medium-sized wiki (50-500 articles). For very small wikis (<10 articles), scores tend to be less negative, which may cause false negatives (new articles created instead of matching). For very large wikis (>1000 articles), scores tend to be more negative, which may cause false positives. Consider using relative ranking (gap between top result and second result) as a secondary signal in ambiguous cases. Threshold values may need per-project tuning.
 4. **LLM confirmation**: if FTS returns a close match (rank between -1.0 and -0.5), ask the LLM: "Is concept X the same as existing article Y?" This costs one extra LLM call but prevents duplicate articles.
 5. **Create new**: if no match found at any step, create a new article.
 
@@ -213,6 +216,9 @@ Raw content is always placed in the **user message** with delimiters, never in t
 - [ ] Tests: integration tests with mock `LLMClient` returning canned tool call responses
 - [ ] Tests: article matching algorithm tested with exact, fuzzy, and no-match scenarios
 - [ ] Tests: reflection validation tested with valid and invalid frontmatter/wikilinks
+- [ ] Tests: **NFR-03 bounded context measurement** — integration test that measures context tokens (via `litellm.token_counter()`) for a 10-article wiki vs. a 1,000-article wiki (mocked); difference must be <10%. This validates the core architectural property that context is bounded per operation regardless of wiki size.
+- [ ] Tests: **Quality tier upgrade heuristics** — unit test verifying that the agent's reflection step applies tier criteria: `stub` (single source, <200 words), `draft` (single source >=200 words or multi-source with gaps), `complete` (multi-source, >=200 words, no broken wikilinks).
+- [ ] **Index tracking in agent loop**: Maintain `articles_written` and `articles_indexed` sets to identify unindexed articles on max-iteration cleanup.
 
 ## NFRs Applied
 

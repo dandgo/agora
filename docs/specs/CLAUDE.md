@@ -52,8 +52,8 @@ Each file is a self-contained implementation spec for a discrete unit of work. S
 
 ## Cross-Spec Patterns
 
-- **Shared error types**: `agora.errors` module (built in S01, Phase 0) provides `ErrorClassification`, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — used by S06a, S09, S03, S08
-- **Atomic writes**: S07 provides `atomic_write()` — reused by S13, S14, S15
+- **Shared error types**: `agora.errors` module (built in S01, Phase 0) provides `ErrorClassification`, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — used by S06a, S09, S03, S08. Defines `__all__`; all consumers import directly (no re-exports).
+- **Atomic writes**: `agora.util` module (built in S01, Phase 0) provides `atomic_write()` — reused by S07, S08, S13, S14, S15, S17
 - **LLM access**: All LLM calls go through S06a `LLMClient` — no direct `litellm` imports elsewhere
 - **Error handling**: S09 provides retry logic and dead-letter handling; S06a maps `litellm` exceptions to transient/permanent using shared `ErrorClassification` from `agora.errors`
 - **File locking**: S04 `filelock` used by S08 (daemon) and all write CLI commands; lock is per-write-operation, NOT held during LLM calls

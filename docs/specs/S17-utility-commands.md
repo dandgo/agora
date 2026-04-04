@@ -31,7 +31,7 @@ Implement four utility commands: `agora config` (show effective configuration an
 - [ ] **Config set validation**: reject unknown keys, validate value types against `AgoraConfig` dataclass (S01). Nested keys use dot notation (e.g., `llm.model`).
 - [ ] **Config set atomicity**: `agora config set` writes config file atomically (temp + rename via S07's `atomic_write`). The daemon re-reads `.agora/settings.json` before processing each file (see S08 Config Reload section). No lock needed — daemon reads once per cycle.
 - [ ] `agora stats` displays: article count, word count, recent additions, orphan count, processing metrics
-- [ ] Stats sourced from SQLite `metrics` table and wiki file scan
+- [ ] Stats sourced from SQLite `metrics` table and wiki file scan. **Success/failure counts** are derived from the `files` table (`SELECT COUNT(*) FROM files WHERE status = 'done'` / `'failed'`), not from the `metrics` table (which tracks per-operation metrics, not aggregate counts).
 - [ ] `agora logs` tails the daemon log file (follows new output)
 - [ ] **`agora budget reset`**: Zero budget counters in SQLite. `--scope daily|session|all` (default: `all`). No daemon restart needed — next poll cycle picks up the reset. Does not require the wiki write lock (SQLite-only operation).
 - [ ] All read-only commands (`config`, `stats`, `logs`) bypass the write lock

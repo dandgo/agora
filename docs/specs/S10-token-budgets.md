@@ -50,7 +50,7 @@ Local models (Ollama, LM Studio) report `$0.0` cost. USD-based guards are ineffe
 ## Acceptance Criteria
 
 - [ ] **Pre-processing estimate**: reject file before LLM calls if estimated input tokens exceed per-file limit or would push daily/session over budget
-- [ ] **Running total enforcement**: accumulate actual tokens per iteration during agent loop; signal `finish` if budget exceeded mid-processing
+- [ ] **Running total enforcement**: accumulate actual tokens per iteration during agent loop; set `budget_tracker.is_exceeded` flag if budget exceeded mid-processing. S06 checks this flag before each iteration and calls `finish` with partial results if set. This is a cooperative boolean signal, NOT an exception (see S09 for the three distinct budget exhaustion paths).
 - [ ] **Per-file guard**: max tokens (input + output) per raw file (`per_file_max_tokens`, default: 100,000)
 - [ ] **Daily guard**: max USD and tokens per calendar-day UTC tracked in `budgets` table (`daily_max_usd`, `daily_max_tokens`)
 - [ ] **Session guard**: max USD and tokens per daemon run, start → stop (`session_max_usd`, `session_max_tokens`)

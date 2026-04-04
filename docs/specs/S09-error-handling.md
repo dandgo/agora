@@ -27,34 +27,9 @@ Implement retry with exponential backoff for transient LLM failures, dead-letter
 
 ### Exception Hierarchy
 
-All Agora-specific exceptions derive from a common base class defined in `agora.errors` (built in S01, Phase 0). This decouples error handling from library internals (`litellm`, `watchdog`, `sqlite3`) and breaks the S06a/S09 circular dependency.
+All Agora-specific exceptions are defined in `agora.errors` (built in S01, Phase 0). See S01 for the full class definitions. S09 imports from `agora.errors` — it does NOT re-export or redefine these types. All consumers import directly from `agora.errors`.
 
-```python
-class AgoraError(Exception):
-    """Base exception for all Agora errors."""
-
-class TransientError(AgoraError):
-    """Retriable error (network, rate limit, server unavailable)."""
-
-class PermanentError(AgoraError):
-    """Non-retriable error (auth, bad request, corrupt file)."""
-
-class BudgetExhaustedError(AgoraError):
-    """Token or cost budget exceeded. Daemon pauses, does not fail."""
-
-class ConfigError(AgoraError):
-    """Invalid or missing configuration."""
-
-class DaemonError(AgoraError):
-    """Daemon lifecycle error (already running, not running, failed to start)."""
-
-class ReChunkRequired(AgoraError):
-    """Raised when content exceeds context window and needs re-chunking.
-    Crosses S06a (raises) → S06 (catches/re-raises) → S08 (catches/orchestrates)."""
-    def __init__(self, current_chunk_size: int):
-        self.current_chunk_size = current_chunk_size
-        super().__init__(f"Re-chunk required (current size: {current_chunk_size})")
-```
+The hierarchy is: `AgoraError` (base) → `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired`.
 
 **Error classification enum** (shared across S06a, S09, S03):
 
@@ -104,8 +79,12 @@ def classify_os_error(err: OSError) -> ErrorClassification:
   - Network mount unavailable (`errno.ESTALE`, `errno.EIO`): treat as transient if wiki path is on a network mount; retry after health check
   - `os.replace()` failure: temp file cleaned up (S07 handles this), file marked `failed`
   - Permission denied (`errno.EACCES`): permanent failure, log and mark `failed`
-- [ ] **Dependency note**: The exception hierarchy and `ErrorClassification` enum are defined in `agora.errors` (S01 scope, Phase 0). S09 re-exports them and adds retry logic, dead-letter handling, and filesystem error classification. Build order: `agora.errors` types built with S01, S09's retry/dead-letter integration built after S08.
-- [ ] **`BudgetExhaustedError` flow**: Pre-processing budget check (S10) raises `BudgetExhaustedError` → caught by S08 to pause the daemon (all files remain queued). Mid-processing budget exceeded → S10 signals finish (not an exception — the agent calls `finish` with partial results). File-level rejection (single file over per-file limit) → file marked `failed` with error "exceeds per-file token budget", daemon continues with next file.
+- [ ] **Dependency note**: The exception hierarchy and `ErrorClassification` enum are defined in `agora.errors` (S01 scope, Phase 0). S09 imports them (does NOT re-export) and adds retry logic, dead-letter handling, and filesystem error classification. All consumers import from `agora.errors` directly. Build order: `agora.errors` types built with S01, S09's retry/dead-letter integration built after S08.
+- [ ] **Three distinct budget exhaustion paths** (each with different control flow and recovery):
+  - **Path 1 — Daemon pause** (`BudgetExhaustedError`): Pre-processing check (S10) detects daily/session budget exhausted → raises `BudgetExhaustedError` → caught by S08 main loop → daemon enters polling/pause state. All files remain queued. Resumes on budget reset or daily window rollover.
+  - **Path 2 — Mid-processing finish** (`budget_exceeded: bool` return signal): Running total (S10) detects budget exceeded during agent loop → S10 sets a `budget_exceeded` flag on the budget tracker → S06 checks this flag before each iteration → agent calls `finish` with partial results. This is NOT an exception — it's a cooperative signal. File is marked `done` if at least one article was written, otherwise `failed`.
+  - **Path 3 — Per-file rejection** (file marked `failed`): Pre-processing estimate (S10) detects single file exceeds `per_file_max_tokens` → file marked `failed` with error "exceeds per-file token budget" → daemon continues with next file. No exception raised to S08.
+- [ ] **Budget path naming**: Path 1 uses `BudgetExhaustedError` (exception). Path 2 uses a boolean signal (`budget_tracker.is_exceeded`). Path 3 uses a return value from the budget check function (reject/proceed). These are intentionally different mechanisms for different control flows.
 - [ ] Tests: unit tests for backoff calculation, retry logic, dead-letter move, health-check polling
 - [ ] Tests: unit tests for filesystem error classification (disk full, permission denied, network mount)
 

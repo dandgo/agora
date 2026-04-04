@@ -33,6 +33,7 @@ Implement `agora search <query>` — a deterministic, no-LLM search over wiki co
 - [ ] **Top N results configurable**: default N=10, override via `--limit N` flag. Q&A (S12) uses N=5 by default.
 - [ ] **`agora search --reindex`**: Rebuild FTS index from disk (scan all articles in `wiki/`). Handles FTS drift after crash. **Must reuse S07's `update_fts()` function** for each article — not a separate FTS population implementation.
 - [ ] Tests: unit tests for indexing, query parsing, ranking, boolean operators
+- [ ] Tests: **FTS full-lifecycle integration test** — verify `agora search` returns results for an article written via S07's `WikiWriter`. This complements S07's FTS integration test by validating the CLI layer: S07 write → FTS populated → S11 `agora search` → results displayed.
 
 ## NFRs Applied
 

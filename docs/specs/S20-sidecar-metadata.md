@@ -31,6 +31,12 @@ Implement optional `.meta.yaml` sidecar files for raw inputs. These provide hint
 - [ ] `priority` influences processing order (high before normal before low). S08's processing queue sorts by priority first, then FIFO by mtime within the same priority level. Default priority is `normal` when no sidecar is present.
 - [ ] `relates_to` hints used by agent for wikilink discovery
 - [ ] Invalid YAML logged as warning, processing continues without sidecar
+- [ ] **Sidecar field validation**: After S03 merges sidecar fields into `ConversionMetadata`, S20 validates field values before they reach the agent (S06) or S08's queue:
+  - `priority`: must be one of `"high"`, `"normal"`, `"low"`. Invalid values logged as warning and defaulted to `"normal"`.
+  - `source_type`: must be a non-empty string if present. No enum restriction in v1.
+  - `relates_to`: must be a list of strings if present. Non-list values logged as warning and ignored.
+  - `source_url`: must be a non-empty string if present. No URL format validation in v1.
+  - Validation happens in S03's sidecar loading hook (after YAML parse, before merge into `ConversionMetadata`). This keeps validation close to the data source.
 - [ ] **S08 queue modification**: When S20 is integrated, S08's processing queue sorts by `priority` (high > normal > low) first, then FIFO by mtime within the same priority level. This requires adding priority-aware sorting to S08's `DebouncedQueue.drain_ready()` output.
 - [ ] Tests: unit tests for YAML parsing, integration test for sidecar → article flow
 

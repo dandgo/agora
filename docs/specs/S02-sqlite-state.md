@@ -83,6 +83,29 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
 
 **All call sites** (daemon startup, CLI commands, tests) must use `get_connection()` — never raw `sqlite3.connect()`. This prevents pragma divergence across the codebase.
 
+**Transaction management:** Since `isolation_level=""` disables legacy autocommit, all writes require explicit transaction control. Use the connection as a context manager for automatic commit/rollback:
+
+```python
+# Pattern for write operations (daemon main loop, state transitions)
+with get_connection(db_path) as conn:
+    with conn:  # BEGIN ... COMMIT/ROLLBACK
+        conn.execute("UPDATE files SET status = 'processing' WHERE id = ?", (file_id,))
+    # conn.__exit__ calls conn.commit() on success, conn.rollback() on exception
+
+# Pattern for multi-step writes (metrics + status update)
+with get_connection(db_path) as conn:
+    with conn:
+        conn.execute("INSERT INTO metrics (...) VALUES (...)", (...))
+        conn.execute("UPDATE files SET status = 'done' WHERE id = ?", (file_id,))
+    # Both statements committed atomically
+
+# Read-only operations (CLI commands) don't need explicit transactions
+with get_connection(db_path, read_only=True) as conn:
+    row = conn.execute("SELECT * FROM files WHERE path = ?", (path,)).fetchone()
+```
+
+**Important:** Using `with conn:` (the connection as context manager) is the canonical pattern. Do NOT call `conn.commit()` manually except in rare cases where fine-grained control is needed. The `with conn:` pattern automatically issues `BEGIN` and `COMMIT`/`ROLLBACK`.
+
 **WAL mode details:**
 
 - WAL creates two ancillary files: `state.db-wal` and `state.db-shm` (checkpoint and shared memory)
@@ -147,6 +170,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
     categories,
     body,
     tokenize = 'porter unicode61'
+);
+
+-- file_articles: maps raw files to wiki articles they produced (for catch-up reconciliation)
+CREATE TABLE IF NOT EXISTS file_articles (
+    file_id INTEGER NOT NULL,
+    article_path TEXT NOT NULL,
+    FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE,
+    PRIMARY KEY (file_id, article_path)
 );
 
 -- _meta: schema version and initialization metadata
@@ -266,6 +297,7 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `retry_after` (nullable ISO 8601), `created_at`, `updated_at`
 - [ ] `metrics` table: `id`, `file_id` (FK), `tokens_input`, `tokens_output`, `estimated_cost_usd`, `processing_time_ms`, `articles_created`, `articles_updated`, `timestamp`
 - [ ] `budgets` table: `id`, `scope`, `window_start`, `tokens_used`, `cost_usd` (UNIQUE on scope + window_start)
+- [ ] `file_articles` table: `file_id` (FK), `article_path` (composite PK). Maps raw files to wiki articles produced. Populated by S07 on article write; queried by S08 catch-up scan for reconciliation and S14 for retraction.
 - [ ] `search_fts` FTS5 virtual table: `article_path` (UNINDEXED), `title`, `tags`, `categories`, `body` (tokenizer: `porter unicode61`)
 - [ ] Indexes on: `files(sha256)`, `files(status)`, `metrics(file_id)`, `budgets(scope, window_start)`
 - [ ] SHA-256 hashing utility: compute hash for any file path using `hashlib.sha256()` with 64KB chunks
@@ -281,6 +313,8 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] Tests: unit tests for stale processing recovery (simulate crash mid-processing)
 - [ ] Tests: unit tests for integrity check failure handling
 - [ ] **Shared FTS query helper**: S02 provides a `query_fts(conn, query, limit) -> list[dict]` function that executes FTS5 queries against `search_fts`. This function is consumed by S06's `search_wiki` tool and S11's CLI search. S02 owns query execution since it owns the table; S11 provides the CLI wrapper.
+- [ ] **Transaction management**: All write operations use `with conn:` context manager pattern for automatic `BEGIN`/`COMMIT`/`ROLLBACK`. Read-only operations (CLI) do not require explicit transactions. No manual `conn.commit()` calls except where fine-grained control is needed.
+- [ ] **Success/failure counts**: `agora stats` (S17) derives success/failure counts from `SELECT COUNT(*) FROM files WHERE status = 'done'` and `SELECT COUNT(*) FROM files WHERE status = 'failed'` respectively — not from the `metrics` table.
 - [ ] Tests: integration test verifying concurrent daemon writes + CLI reads without `SQLITE_BUSY` errors
 
 ## NFRs Applied

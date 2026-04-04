@@ -33,12 +33,27 @@ All converters implement a common interface:
 from pathlib import Path
 from typing import Protocol
 
+class ConversionMetadata(TypedDict, total=False):
+    """Typed metadata fields that converters may populate."""
+    title: str
+    author: str
+    page_count: int
+    word_count: int
+    dimensions: tuple[int, int]  # (width, height) for images
+    language: str
+    # Sidecar fields (merged from .meta.yaml by S20 hook)
+    source_url: str
+    source_type: str
+    priority: str              # "high" | "normal" | "low"
+    relates_to: list[str]
+    notes: str
+
 @dataclass(slots=True)
 class ConversionResult:
     """Output of a format converter."""
-    content: str          # markdown text
-    metadata: dict[str, Any]  # extracted metadata (title, author, page count, etc.)
-    warnings: list[str]   # non-fatal issues encountered during conversion
+    content: str                   # markdown text
+    metadata: ConversionMetadata   # typed metadata (converter-extracted + sidecar)
+    warnings: list[str]            # non-fatal issues encountered during conversion
 
 class Converter(Protocol):
     def convert(self, path: Path) -> ConversionResult: ...
@@ -139,8 +154,8 @@ The allowlist is the **first check** before any conversion logic runs:
 1. Extract the file extension (case-insensitive, e.g., `.PDF` → `.pdf`).
 2. Check against the allowlist: the set of keys in `CONVERTER_REGISTRY`.
 3. **Reject** if the extension is not in the allowlist.
-4. **Reject** if the file has an executable bit set (`os.access(path, os.X_OK)`).
-5. **Reject** files with double extensions that hide executables (e.g., `file.pdf.exe`).
+4. **Reject** if the file has an executable bit set (`os.access(path, os.X_OK)`). **Windows fallback**: `os.X_OK` is unreliable on Windows (always returns `True` for readable files). On Windows (`sys.platform == "win32"`), supplement with extension-based executable detection: reject files whose final extension is in `{".exe", ".bat", ".cmd", ".ps1", ".sh", ".com", ".msi", ".scr"}`.
+5. **Reject** files with double extensions that hide executables (e.g., `file.pdf.exe`). The double-extension check examines `Path(name).suffixes` — if any suffix is in the executable extension set, reject.
 6. Log rejected files at `WARNING` level with the reason.
 7. Record rejection in SQLite: set file status to `failed` with error message `"rejected: <reason>"`.
 
@@ -179,13 +194,14 @@ This hook is the integration point for S20. **Validation boundary:** S03 perform
 ## Acceptance Criteria
 
 - [ ] `Converter` protocol defined with `convert(Path) -> ConversionResult` and `supported_extensions() -> set[str]`
-- [ ] `ConversionResult` dataclass with `content: str`, `metadata: dict`, `warnings: list[str]`
+- [ ] `ConversionResult` dataclass with `content: str`, `metadata: ConversionMetadata`, `warnings: list[str]`
+- [ ] `ConversionMetadata` TypedDict with optional typed fields: `title`, `author`, `page_count`, `word_count`, `dimensions`, `language`, plus sidecar fields (`source_url`, `source_type`, `priority`, `relates_to`, `notes`)
 - [ ] Converter registry maps extensions to converter instances; single lookup function `get_converter(ext) -> Converter | None`
 - [ ] **Tier 1**: `MarkdownConverter`, `PlainTextConverter`, `HTMLConverter` implemented
 - [ ] **Tier 2**: `PDFConverter`, `DocxConverter`, `CSVConverter`, `JSONConverter`, `NotebookConverter` implemented
 - [ ] **Tier 3**: `VisionConverter` implemented; uses `litellm` with vision-capable model; config key `llm.vision_model` with fallback to `llm.model`
 - [ ] File-type allowlist enforced: unregistered extensions rejected before conversion
-- [ ] Executable bit check: files with `os.X_OK` rejected
+- [ ] Executable bit check: files with `os.X_OK` rejected. On Windows, supplement with extension-based detection (`.exe`, `.bat`, `.cmd`, `.ps1`, `.sh`, `.com`, `.msi`, `.scr`).
 - [ ] Double-extension check: files like `*.pdf.exe` rejected
 - [ ] Empty files (0 bytes) rejected
 - [ ] File size limit enforced (configurable `max_file_size_mb`, default 50MB)

@@ -109,7 +109,7 @@ def atomic_write(target: Path, content: str) -> None:
 - `os.replace()` (not `os.rename()`) overwrites target atomically on all platforms including Windows
 - On failure: temp file cleaned up, target file unchanged
 
-**Shared utility:** S07 provides `atomic_write()` as a public function. S13 (lint), S14 (retract), S15 (archive) reuse it for their wiki modifications. This is the single implementation of NFR-09.
+**Shared utility:** `atomic_write()` is defined in `agora.util` (built in S01, Phase 0). S07 re-exports it for convenience: `from agora.util import atomic_write`. All call sites (S08, S13, S14, S15, S17) import from `agora.util` directly. This is the single implementation of NFR-09.
 
 ### WikiWriter Protocol
 
@@ -175,7 +175,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] Article files written to `wiki/concepts/` and `wiki/sources/` with YAML frontmatter matching the schema
 - [ ] Required frontmatter fields: `title`, `status`, `tags`, `sources`, `categories`, `date_created`, `date_modified`
 - [ ] Optional fields: `related` (list of article paths), `confidence` (default: `medium`)
-- [ ] Quality tiers: `stub` → `draft` → `complete`, upgraded incrementally by agent
+- [ ] Quality tiers: `stub` → `draft` → `complete`, upgraded incrementally by agent. **Upgrade heuristics** (agent uses these as guidance, not rigid rules): `stub` = single source + body < 200 words; `draft` = single source + body >= 200 words, OR multiple sources but missing cross-references; `complete` = multiple sources + body >= 200 words + no broken wikilinks. The agent may override these heuristics with justification in the reflection step.
 - [ ] Confidence scoring: `high`/`medium`/`low` based on source credibility
 - [ ] `[[wikilinks]]` used for all cross-references in article body (not standard markdown links)
 - [ ] **Wikilink extraction**: on write, scan article body for `[[...]]` patterns (deterministic regex, no LLM)
@@ -190,7 +190,8 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
 - [ ] `agora init` creates minimal placeholder `_categories.md`; S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
-- [ ] **Atomic write utility**: `atomic_write(target, content)` function provided as public API for S13, S14, S15 to reuse
+- [ ] **Atomic write utility**: `atomic_write(target, content)` defined in `agora.util` (S01, Phase 0); S07 re-exports for convenience. S13, S14, S15, S17 import from `agora.util` directly.
+- [ ] **`file_articles` tracking**: On each `write_article` call, insert a row into S02's `file_articles` table mapping the current raw file to the article path written. This enables O(1) reconciliation during S08 catch-up scan and efficient retraction (S14).
 - [ ] **Temp file same directory**: temp files created in same directory as target (same-filesystem guarantee for atomic rename)
 - [ ] **os.fsync() before rename**: all writes flush to disk before atomic rename for durability
 - [ ] **os.replace() not os.rename()**: cross-platform atomic overwrite (Windows compatible)
@@ -205,6 +206,8 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] Tests: unit tests for index updates (recent additions, category listings, spillover logic)
 - [ ] Tests: integration test for backlink maintenance (article A → B → verify B's backlinks updated; if update fails, verify warning recorded)
 - [ ] Tests: integration test for write ordering (simulate crash at each step, verify recovery)
+- [ ] Tests: **FTS full-lifecycle integration test** — write an article via `WikiWriter.write_article()`, verify FTS row populated, query via S02's `query_fts()`, verify results returned with correct path/title/snippet. This validates the full chain: S07 write → FTS populated → S02 query → results.
+- [ ] Tests: **NFR-04 enforcement** — static analysis test (or ruff lint rule) that scans for `open()` calls writing to `wiki/` paths outside of `WikiWriter`. Prevents violations of the "LLM sole author" constraint.
 
 ## NFRs Applied
 

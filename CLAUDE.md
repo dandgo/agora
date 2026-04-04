@@ -83,7 +83,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 - **No embeddings** — plain markdown is the entire knowledge representation
 - **Incremental processing** — only new/changed files reprocessed; SHA-256 for change detection
-- **Atomic writes** — `os.fsync()` + `os.replace()` via shared `atomic_write()` utility (ADR-007)
+- **Atomic writes** — `os.fsync()` + `os.replace()` via shared `atomic_write()` in `agora.util` (built Phase 0, ADR-007)
 - **Idempotent rewrites** — LLM rewrites full articles each time; crash recovery via reprocessing (ADR-008)
 - **Layered config** — CLI flags > project `.agora/settings.json` > user `~/.agora/settings.json` > compiled defaults
 - **Context-aware chunking** — chunk size computed dynamically from model context window

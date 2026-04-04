@@ -65,6 +65,55 @@ class ReChunkRequired(AgoraError):
 
 These types have no dependencies on any other Agora module and are importable from Phase 0 onward.
 
+**Module `__all__`**: `agora/errors.py` must define `__all__` to establish a single canonical import path:
+
+```python
+__all__ = [
+    "ErrorClassification",
+    "AgoraError",
+    "TransientError",
+    "PermanentError",
+    "BudgetExhaustedError",
+    "ConfigError",
+    "DaemonError",
+    "ReChunkRequired",
+]
+```
+
+All consumers import from `agora.errors` directly. No other module re-exports these types.
+
+### Shared `atomic_write()` Utility (`agora.util`)
+
+S01 also provides a shared `atomic_write()` utility in `agora/util.py`, built as part of Phase 0. This utility is needed by S08 (PID file writing) before S07 is implemented:
+
+```python
+# agora/util.py — built as part of S01 (Phase 0)
+import contextlib
+import os
+import tempfile
+from pathlib import Path
+
+def atomic_write(target: Path, content: str) -> None:
+    """Write content to target atomically via temp file + fsync + rename."""
+    fd, tmp_path = tempfile.mkstemp(
+        dir=target.parent,
+        prefix=f".{target.name}.",
+        suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, target)
+    except Exception:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp_path)
+        raise
+```
+
+S07 re-exports `atomic_write` from `agora.util` for backward compatibility: `from agora.util import atomic_write`. All call sites (S08 PID file, S13, S14, S15, S17 config set) import from `agora.util`.
+
 ### Configuration Structure
 
 Configuration is stored as JSON at two levels:
@@ -102,6 +151,14 @@ Configuration is stored as JSON at two levels:
   "raw": {
     "path": "raw",
     "watch": true
+  },
+  "budgets": {
+    "per_file_max_tokens": 100000,
+    "daily_max_tokens": 1000000,
+    "daily_max_usd": 5.0,
+    "session_max_tokens": 500000,
+    "session_max_usd": 20.0,
+    "alert_threshold_pct": 80.0
   },
   "chunking": {
     "context_reserve_pct": 40
@@ -187,6 +244,7 @@ class ProcessingConfig:
     retry_backoff_base_seconds: float = 2.0
     health_check_interval_seconds: int = 60
     max_qa_articles: int = 10  # Max articles read per Q&A query (S12)
+    max_qa_depth: int = 2       # Max wikilink traversal depth for Q&A (S12)
 
 @dataclass
 class BudgetConfig:
@@ -253,7 +311,9 @@ class AgoraConfig:
 
 **Why dataclasses over pydantic:** No additional dependency. Dataclasses provide type safety and IDE autocomplete. Validation is explicit (a `validate()` method) rather than implicit (pydantic's `__init__`). If pydantic is already a dependency for other reasons, it can replace this.
 
-**Performance:** High-frequency dataclasses (`LLMResponse`, `SearchResult`, `ConversionResult`, `WriteResult`) should use `@dataclass(slots=True)` for reduced memory and faster attribute access. This is a Python 3.10+ feature, compatible with the `>=3.11` requirement.
+**Performance:** High-frequency dataclasses (`LLMResponse`, `SearchResult`, `ConversionResult`, `WriteResult`) should use `@dataclass(slots=True)` for reduced memory and faster attribute access. This is a Python 3.10+ feature, compatible with the `>=3.11` requirement. **Note:** `slots=True` should only be used on leaf dataclasses (no inheritance). If a slotted dataclass inherits from another slotted dataclass, Python raises `TypeError` unless slots are carefully managed. The exception hierarchy uses regular classes (not dataclasses), so this is not a concern there.
+
+**`dacite` dependency rationale:** `dacite` is used solely for `from_dict(AgoraConfig, merged_dict)` deserialization. While a custom recursive `from_dict()` (30-40 lines) could replace it, `dacite` handles edge cases (nested optionals, `list[str]`, `Path` coercion via `cast`) reliably. The `tasks` key pre-processing is needed regardless of approach due to `dict[str, TaskConfig]` semantics. If the dependency is deemed too heavy during implementation, replace with a hand-rolled utility.
 
 ### pyproject.toml
 
@@ -406,7 +466,8 @@ tests/
 
 ## Acceptance Criteria
 
-- [ ] **`agora.errors` module**: `ErrorClassification` enum, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — all with zero internal dependencies, importable from Phase 0 onward
+- [ ] **`agora.errors` module**: `ErrorClassification` enum, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — all with zero internal dependencies, importable from Phase 0 onward. Module defines `__all__` listing all public types. All consumers import from `agora.errors` directly (no re-exports from other modules).
+- [ ] **`agora.util` module**: `atomic_write(target: Path, content: str)` utility — temp file + `os.fsync()` + `os.replace()`, built in Phase 0. Used by S08 (PID file), S07 (wiki writes), S13, S14, S15, S17.
 - [ ] **LLM timeout**: `llm.timeout_seconds` config parameter (default: 120) passed to `litellm.completion(timeout=...)`
 - [ ] **Fallback model semantics**: `fallback_models` supplements (not includes) the primary model. Primary is always tried first; `fallback_models` list must not contain the primary model.
 - [ ] **`CategoriesConfig` dataclass**: `categories.seed: list[str]` matches the nested JSON structure `{"categories": {"seed": []}}`
@@ -425,7 +486,7 @@ tests/
 - [ ] Config loader resolves: CLI flags > `.agora/settings.json` > `~/.agora/settings.json` > compiled defaults
 - [ ] Missing config files are silently skipped (not errors)
 - [ ] Config validation: all required top-level keys present; unknown keys rejected; type mismatches raise errors
-- [ ] Compiled defaults include all keys (users override only what they need)
+- [ ] Compiled defaults include all keys including `budgets` section with `daily_max_tokens` and `session_max_tokens` (users override only what they need)
 - [ ] **pyproject.toml**: `hatchling` build backend, `requires-python = ">=3.11"`, all dependencies with version ranges
 - [ ] **Dependency version constraints**: All deps pinned to major version ranges (`>=X,<Y`). No unpinned dependencies.
 - [ ] **CLI framework**: `click` for all subcommands with decorator-based definition and automatic `--help`
