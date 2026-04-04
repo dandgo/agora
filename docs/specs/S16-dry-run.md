@@ -26,8 +26,9 @@ Implement `agora dry-run <file>` (aliased as `agora process --dry-run <file>`) �
 - [ ] All writes suppressed — no files created, modified, or moved
 - [ ] Output shows: articles that would be created/updated, wikilinks that would be added, index changes
 - [ ] Shows estimated token usage and cost
-- [ ] Does not acquire write lock (read-only operation)
+- [ ] Does not acquire write lock (read-only for wiki files). **Note**: LLM tokens are consumed and budget table is updated — this is a write to SQLite but not to wiki files.
 - [ ] Budget tracking: tokens consumed by the LLM call still count (the LLM does run)
+- [ ] **Write abstraction**: Uses a `DryRunWriter` that implements the same interface as S07's `WikiWriter` but discards output instead of writing to disk. Single mock point for testability.
 - [ ] Tests: integration test confirming no files are written
 
 ## NFRs Applied

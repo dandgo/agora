@@ -72,6 +72,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 - **Layered config** — CLI flags > project `.agora/settings.json` > user `~/.agora/settings.json`
 - **Context-aware chunking** — chunk size computed dynamically from model context window
 - **Forward-only schema** — no retroactive SQLite migrations
+- **pathlib everywhere** — all file manipulation uses `pathlib.Path`, not `os.path`
 
 ## CLI Entry Points
 

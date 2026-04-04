@@ -23,7 +23,7 @@ Set up structured file-based logging with rotation. All components log through a
 
 - [ ] Structured log output with timestamp, level, component, and message
 - [ ] File-based logging to path from config (default: `~/.agora/agora.log`)
-- [ ] Log rotation: max size (`max_size_mb`, default: 50) and rotation count (`rotation_count`, default: 3)
+- [ ] Log rotation: `logging.handlers.RotatingFileHandler` from stdlib with max size (`max_size_mb`, default: 50) and rotation count (`rotation_count`, default: 3)
 - [ ] Configurable log level (default: `info`)
 - [ ] `--foreground` mode logs to both file and stdout
 - [ ] All components use a shared logger (no ad-hoc print statements)

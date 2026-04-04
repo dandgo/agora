@@ -24,8 +24,8 @@ After deduplication across reviewers, the findings below represent **73 unique i
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
 | MAJOR    | 34    | 34    | 0         |
-| MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **48**| **25**    |
+| MINOR    | 29    | 29    | 0         |
+| **Total**| **73**| **73**| **0**     |
 
 ---
 
@@ -201,51 +201,51 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-01   | Cross-reference error: line ~361 says "FR-29" but should be FR-19 (structured metrics). | requirements.md | Req Analyst | `[ ]` TODO |
-| m-02   | NFR-06 (no article version history) is an orphan requirement. Should be added as a negative acceptance criterion in S07. | requirements.md, S07 | Req Analyst | `[ ]` TODO |
-| m-03   | NFR-04 (LLM is sole author) is not testable as stated. "Human rarely touches wiki" is a usage pattern. Testable: "all wiki writes go through the agent's write path." | requirements.md | Req Analyst | `[ ]` TODO |
-| m-04   | FR-06 (reason before acting) is difficult to test. No observable criterion for "reasoning step." Testable: "each action preceded by a logged reasoning step with classification and plan." | requirements.md | Req Analyst | `[ ]` TODO |
-| m-05   | Confidence scoring not deterministically testable. Three-tier definitions rely on LLM judgment. Golden-file tests with canned inputs could verify expected levels. | requirements.md | Req Analyst | `[ ]` TODO |
-| m-06   | FR-23 (lint passes) has no success criteria. No definition of "consistent" or pass/fail threshold. | requirements.md, S13 | Req Analyst | `[ ]` TODO |
+| m-01   | Cross-reference error: line ~361 says "FR-29" but should be FR-19 (structured metrics). | requirements.md | Req Analyst | `[x]` DONE |
+| m-02   | NFR-06 (no article version history) is an orphan requirement. Should be added as a negative acceptance criterion in S07. | requirements.md, S07 | Req Analyst | `[x]` DONE |
+| m-03   | NFR-04 (LLM is sole author) is not testable as stated. "Human rarely touches wiki" is a usage pattern. Testable: "all wiki writes go through the agent's write path." | requirements.md | Req Analyst | `[x]` DONE |
+| m-04   | FR-06 (reason before acting) is difficult to test. No observable criterion for "reasoning step." Testable: "each action preceded by a logged reasoning step with classification and plan." | requirements.md | Req Analyst | `[x]` DONE |
+| m-05   | Confidence scoring not deterministically testable. Three-tier definitions rely on LLM judgment. Golden-file tests with canned inputs could verify expected levels. | requirements.md | Req Analyst | `[x]` DONE |
+| m-06   | FR-23 (lint passes) has no success criteria. No definition of "consistent" or pass/fail threshold. | requirements.md, S13 | Req Analyst | `[x]` DONE |
 
 ### S04 — File Locking
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-07   | S04 contradicts itself on stale lock behavior. Says both "stale lock detection" and "lock is never forcibly broken." Stale detection IS a form of breaking. Needs clarification that stale detection is the sole exception. | S04 | Req Analyst | `[ ]` TODO |
-| m-08   | Lock semantics for concurrent CLI not fully specified. Two simultaneous CLI commands (e.g., `process` + `retract`). Second command: blocks? fails? queues? Only timeout behavior from CLI-waits-for-daemon is defined. | S04 | Architect | `[ ]` TODO |
+| m-07   | S04 contradicts itself on stale lock behavior. Says both "stale lock detection" and "lock is never forcibly broken." Stale detection IS a form of breaking. Needs clarification that stale detection is the sole exception. | S04 | Req Analyst | `[x]` DONE |
+| m-08   | Lock semantics for concurrent CLI not fully specified. Two simultaneous CLI commands (e.g., `process` + `retract`). Second command: blocks? fails? queues? Only timeout behavior from CLI-waits-for-daemon is defined. | S04 | Architect | `[x]` DONE |
 
 ### S16 — Dry-Run
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-09   | S16 dry-run is classified as read-only but writes to the budgets table (tokens consumed still count). Lock coordination should acknowledge this. | S16 | Req Analyst | `[ ]` TODO |
-| m-10   | Dry-run testability requires a write abstraction layer. If writes are scattered (`open()` calls), there's no single mock point. A `WikiWriter` class (S07) replaced by `DryRunWriter` (S16) is needed. | S16, S07 | Python | `[ ]` TODO |
+| m-09   | S16 dry-run is classified as read-only but writes to the budgets table (tokens consumed still count). Lock coordination should acknowledge this. | S16 | Req Analyst | `[x]` DONE |
+| m-10   | Dry-run testability requires a write abstraction layer. If writes are scattered (`open()` calls), there's no single mock point. A `WikiWriter` class (S07) replaced by `DryRunWriter` (S16) is needed. | S16, S07 | Python | `[x]` DONE |
 
 ### S17 — Utility Commands
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-11   | `agora config set` is a write operation but bypasses the write lock (classified as read-only in S04). Race condition if daemon reads config while CLI writes it. | S17, S04 | Req Analyst | `[ ]` TODO |
-| m-12   | `agora config set` validation rules unspecified. No behavior for invalid keys, invalid values, type coercion, or nested key notation. | S17 | Req Analyst | `[ ]` TODO |
-| m-13   | S17 bundles three unrelated commands (config, stats, logs). Pragmatic but a developer might reasonably split. | S17 | PM | `[ ]` TODO |
-| m-14   | S17 could be Phase 2 or late Phase 1. Only depends on S01, S02, S05 (all Phase 1). `agora config` is useful for developer workflow during the entire build. | S17 | PM | `[ ]` TODO |
+| m-11   | `agora config set` is a write operation but bypasses the write lock (classified as read-only in S04). Race condition if daemon reads config while CLI writes it. | S17, S04 | Req Analyst | `[x]` DONE |
+| m-12   | `agora config set` validation rules unspecified. No behavior for invalid keys, invalid values, type coercion, or nested key notation. | S17 | Req Analyst | `[x]` DONE |
+| m-13   | S17 bundles three unrelated commands (config, stats, logs). Pragmatic but a developer might reasonably split. | S17 | PM | `[x]` DONE |
+| m-14   | S17 could be Phase 2 or late Phase 1. Only depends on S01, S02, S05 (all Phase 1). `agora config` is useful for developer workflow during the entire build. | S17 | PM | `[x]` DONE |
 
 ### S07 — Wiki Structure
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-15   | S07 init behavior (category seeding) overlaps with S01's ownership of `agora init`. Unclear which spec is responsible. | S07, S01 | PM | `[ ]` TODO |
-| m-16   | Category seed format unspecified. S07 says "agora init seeds categories from `categories.seed` config" but does not define the format of seed entries or mapping to `_categories.md`. | S07 | Req Analyst | `[ ]` TODO |
-| m-17   | S07 has dual responsibility — wiki writer (I/O) and wiki schema (data contract). The schema is depended on by many specs; the writer is one implementation. Could benefit from separation. | S07 | Architect | `[ ]` TODO |
-| m-18   | Atomic writes cross-cutting ownership. S07 owns the pattern, but S13, S14, S15 all modify wiki files and list NFR-09. Implied they reuse S07's utilities but never stated. | S07 | PM | `[ ]` TODO |
+| m-15   | S07 init behavior (category seeding) overlaps with S01's ownership of `agora init`. Unclear which spec is responsible. | S07, S01 | PM | `[x]` DONE |
+| m-16   | Category seed format unspecified. S07 says "agora init seeds categories from `categories.seed` config" but does not define the format of seed entries or mapping to `_categories.md`. | S07 | Req Analyst | `[x]` DONE |
+| m-17   | S07 has dual responsibility — wiki writer (I/O) and wiki schema (data contract). The schema is depended on by many specs; the writer is one implementation. Could benefit from separation. | S07 | Architect | `[x]` DONE |
+| m-18   | Atomic writes cross-cutting ownership. S07 owns the pattern, but S13, S14, S15 all modify wiki files and list NFR-09. Implied they reuse S07's utilities but never stated. | S07 | PM | `[x]` DONE |
 
 ### S08 — Daemon Lifecycle
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-19   | Daemon status reporting overlap between S08 (`agora status`) and S17 (`agora stats`). Both surface overlapping data. Boundary is reasonable but worth noting for implementers. | S08, S17 | PM | `[ ]` TODO |
-| m-20   | Signal handling semantics should be documented. `signal.signal()` handlers run on main thread only — if blocked on `litellm.completion()`, signal deferred until call returns. This is fine for "finish current file" but needs explicit documentation. | S08 | Python | `[ ]` TODO |
+| m-19   | Daemon status reporting overlap between S08 (`agora status`) and S17 (`agora stats`). Both surface overlapping data. Boundary is reasonable but worth noting for implementers. | S08, S17 | PM | `[x]` DONE |
+| m-20   | Signal handling semantics should be documented. `signal.signal()` handlers run on main thread only — if blocked on `litellm.completion()`, signal deferred until call returns. This is fine for "finish current file" but needs explicit documentation. | S08 | Python | `[x]` DONE |
 
 ### S09 — Error Handling
 
@@ -257,73 +257,73 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-22   | S10 could be built in Phase 1. Only depends on S01 and S02 (both Phase 1). Placing it earlier would unblock development. | S10 | PM | `[ ]` TODO |
-| m-23   | Budget tracking enforcement coordination between S10 (detects exhaustion) and S08 (controls daemon loop) is an integration concern. Acknowledged via cross-references but worth noting. | S10, S08 | PM | `[ ]` TODO |
+| m-22   | S10 could be built in Phase 1. Only depends on S01 and S02 (both Phase 1). Placing it earlier would unblock development. | S10 | PM | `[x]` DONE |
+| m-23   | Budget tracking enforcement coordination between S10 (detects exhaustion) and S08 (controls daemon loop) is an integration concern. Acknowledged via cross-references but worth noting. | S10, S08 | PM | `[x]` DONE |
 
 ### S11 — Search
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-24   | "Top N by relevance" in Q&A is undefined. N is never specified or made configurable. | S11, S12 | Req Analyst | `[ ]` TODO |
-| m-25   | FTS index can drift from filesystem (crash after article write but before FTS update). No `search --reindex` command or automatic reindex on startup. | S11 | Architect | `[ ]` TODO |
+| m-24   | "Top N by relevance" in Q&A is undefined. N is never specified or made configurable. | S11, S12 | Req Analyst | `[x]` DONE |
+| m-25   | FTS index can drift from filesystem (crash after article write but before FTS update). No `search --reindex` command or automatic reindex on startup. | S11 | Architect | `[x]` DONE |
 
 ### S13 — Lint
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-26   | Backlink discovery algorithm not specified. "Links to articles created after the referrer" — mechanism undefined. Does the agent re-scan every article body? | S13 | Req Analyst | `[ ]` TODO |
+| m-26   | Backlink discovery algorithm not specified. "Links to articles created after the referrer" — mechanism undefined. Does the agent re-scan every article body? | S13 | Req Analyst | `[x]` DONE |
 
 ### S14, S15 — Retraction & Archive
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-27   | Partial failure during multi-article operations (lint, retract, archive). No transactional rollback. Idempotent re-run is the implicit recovery strategy but not documented. | S13, S14, S15 | Architect | `[ ]` TODO |
+| m-27   | Partial failure during multi-article operations (lint, retract, archive). No transactional rollback. Idempotent re-run is the implicit recovery strategy but not documented. | S13, S14, S15 | Architect | `[x]` DONE |
 
 ### S18 — Wiki Language
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-28   | S18 could be Phase 3 instead of Phase 4. Only depends on S01 and S06. Trivial prompt modification. | S18 | PM | `[ ]` TODO |
+| m-28   | S18 could be Phase 3 instead of Phase 4. Only depends on S01 and S06. Trivial prompt modification. | S18 | PM | `[x]` DONE |
 
 ### S19 — Dashboard
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-29   | `rich` vs `textual` undecided. Two very different architectural choices. `rich` (static) is simpler; `textual` (interactive TUI) is substantially more complex. | S19 | PM, Python | `[ ]` TODO |
+| m-29   | `rich` vs `textual` undecided. Two very different architectural choices. `rich` (static) is simpler; `textual` (interactive TUI) is substantially more complex. | S19 | PM, Python | `[x]` DONE |
 
 ### S20 — Sidecar Metadata
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-30   | Sidecar metadata loading point unclear. When does sidecar get loaded — during format conversion (S03)? Before agent (S06)? No defined integration point. | S20 | Architect | `[ ]` TODO |
+| m-30   | Sidecar metadata loading point unclear. When does sidecar get loaded — during format conversion (S03)? Before agent (S06)? No defined integration point. | S20 | Architect | `[x]` DONE |
 
 ### Dependencies & Tooling
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
 | m-31   | `nbconvert` is heavyweight — pulls in Jupyter's full dependency tree. `nbformat` + custom renderer is lighter. Should be an optional extra. | S03 | Python | `[x]` DONE |
-| m-32   | No CLI framework specified. 14+ subcommands with `argparse` is verbose. `click` or `typer` would be more Pythonic. | S01 | Python | `[ ]` TODO |
-| m-33   | No `pathlib` prescription across specs. File manipulation should use `pathlib.Path` over `os.path`. | cross-cutting | Python | `[ ]` TODO |
-| m-34   | Logging rotation handler not named. S05 describes rotation by size/count but doesn't prescribe `RotatingFileHandler` from stdlib. | S05 | Python | `[ ]` TODO |
-| m-35   | Help text not specified for CLI commands. None of the specs mention `--help` output. Implicit with click/typer but should be noted. | S01 | Agent/CLI | `[ ]` TODO |
+| m-32   | No CLI framework specified. 14+ subcommands with `argparse` is verbose. `click` or `typer` would be more Pythonic. | S01 | Python | `[x]` DONE |
+| m-33   | No `pathlib` prescription across specs. File manipulation should use `pathlib.Path` over `os.path`. | cross-cutting | Python | `[x]` DONE |
+| m-34   | Logging rotation handler not named. S05 describes rotation by size/count but doesn't prescribe `RotatingFileHandler` from stdlib. | S05 | Python | `[x]` DONE |
+| m-35   | Help text not specified for CLI commands. None of the specs mention `--help` output. Implicit with click/typer but should be noted. | S01 | Agent/CLI | `[x]` DONE |
 
 ### Extensibility
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
 | m-36   | Tier 4 (future formats: .epub, git repos, audio) has no extensibility design. Acceptable for v1 but no forward-looking plugin architecture. | S03 | Req Analyst | `[x]` DONE |
-| m-37   | No extension point for custom agent tools. Adding web search or other capabilities requires modifying S06 internals. | S06 | Architect | `[ ]` TODO |
+| m-37   | No extension point for custom agent tools. Adding web search or other capabilities requires modifying S06 internals. | S06 | Architect | `[x]` DONE |
 
 ### Miscellaneous
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| m-38   | Duplicate detection behavior underspecified. "Same hash = duplicate, skipped" — but "skipped" is undefined. Logged? Status set to `done`? No-op? | S02 | Req Analyst | `[ ]` TODO |
-| m-39   | Confidence scoring relies on subjective LLM judgment ("credible source but unverified"). Inherently subjective but acceptable for LLM-authored system. Note for implementers. | S06 | Req Analyst | `[ ]` TODO |
+| m-38   | Duplicate detection behavior underspecified. "Same hash = duplicate, skipped" — but "skipped" is undefined. Logged? Status set to `done`? No-op? | S02 | Req Analyst | `[x]` DONE |
+| m-39   | Confidence scoring relies on subjective LLM judgment ("credible source but unverified"). Inherently subjective but acceptable for LLM-authored system. Note for implementers. | S06 | Req Analyst | `[x]` DONE |
 | m-40   | `_index.md` context size unbounded. Sub-index spill at ~30 articles helps, but master index grows with wiki size. Should define max index content loaded into context. | S06, S07 | Agent/CLI | `[x]` DONE |
-| m-41   | No concurrency model for the agent itself. Current design is sequential (fine for v1), but architecture should not preclude future parallelism. | S06 | Agent/CLI | `[ ]` TODO |
-| m-42   | `agora process <file>` semantics underspecified even in requirements. Does it require the daemon? Acquire the lock? Respect budgets? | S08 | Agent/CLI | `[ ]` TODO |
-| m-43   | Phase 4 is a grab bag. Unrelated items (utility commands, language, dashboard, sidecar, output formats) with widely varying complexity. S18 is trivial; S19 is substantial. | cross-cutting | PM | `[ ]` TODO |
+| m-41   | No concurrency model for the agent itself. Current design is sequential (fine for v1), but architecture should not preclude future parallelism. | S06 | Agent/CLI | `[x]` DONE |
+| m-42   | `agora process <file>` semantics underspecified even in requirements. Does it require the daemon? Acquire the lock? Respect budgets? | S08 | Agent/CLI | `[x]` DONE |
+| m-43   | Phase 4 is a grab bag. Unrelated items (utility commands, language, dashboard, sidecar, output formats) with widely varying complexity. S18 is trivial; S19 is substantial. | cross-cutting | PM | `[x]` DONE |
 
 ---
 

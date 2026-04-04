@@ -110,7 +110,7 @@ Periodic LLM sweeps:
 | FR-03 | Daemon catch-up: scan `raw/` for unprocessed files before entering watch mode | Must |
 | FR-04 | SHA-256 change detection — skip unchanged files, re-ingest modified, deduplicate identical content | Must |
 | FR-05 | Agent produces structured wiki `.md` from raw content | Must |
-| FR-06 | ReAct loop: reason before acting | Must |
+| FR-06 | ReAct loop: reason before acting. Testable: each tool call is preceded by a logged reasoning step (S06 emits structured log with classification and plan before each action). | Must |
 | FR-07 | Dynamic chunk sizing relative to model context window | Must |
 | FR-08 | Configurable retry with exponential backoff for transient LLM failures | Must |
 | FR-09 | Dead-letter queue: files failing max retries moved to `raw/_failed/` with error log | Must |
@@ -164,7 +164,7 @@ Periodic LLM sweeps:
 | NFR-01 | Wiki is fully inspectable — plain markdown files | Must |
 | NFR-02 | No vector DB or embeddings — `.md` files are the context | Must |
 | NFR-03 | Bounded context per operation: context tokens must not exceed `index_overhead` (≤2,000 tokens) + related articles (≤5 articles) regardless of wiki size. Testable: measure context tokens for a 10-article wiki vs. a 1,000-article wiki; difference must be <10%. | Must |
-| NFR-04 | LLM is sole author — human rarely touches wiki directly | Must |
+| NFR-04 | LLM is sole author — all wiki writes go through the agent's write path (S07 `WikiWriter`). Testable: no direct `open()` writes to wiki files outside of `WikiWriter`. | Must |
 | NFR-05 | Compatible with Obsidian as viewer | Should |
 | NFR-06 | No article version history — old versions replaced on rewrite | Info |
 
@@ -358,7 +358,7 @@ Single database at `<project>/.agora/state.db`. Forward-only — no retroactive 
 | `created_at` | TEXT | ISO 8601 — first seen |
 | `updated_at` | TEXT | ISO 8601 — last state change |
 
-**`metrics`** — per-operation observability (FR-29):
+**`metrics`** — per-operation observability (FR-19):
 
 | Column | Type | Description |
 |--------|------|-------------|

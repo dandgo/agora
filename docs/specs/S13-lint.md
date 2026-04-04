@@ -54,6 +54,8 @@ To prevent scope creep, v1 lint implements a **fixed set of 5 rules**. Each rule
 - [ ] Budget tracking applies (S10) — though v1 rules cost $0 (no LLM)
 - [ ] Output: report of findings (terminal, one line per violation); `--json` for machine-readable
 - [ ] Exit code: 0 if no violations, 1 if violations found
+- [ ] **Backlink discovery** (for `orphan-articles` rule): scan all articles in `wiki/concepts/` and `wiki/sources/`, build a set of all referenced paths from `[[wikilinks]]` in body + `related` in frontmatter. Articles not in this set are orphans. This is a full filesystem scan (no LLM).
+- [ ] **Partial failure recovery**: if lint fails mid-scan (e.g., crash during stale-backlinks auto-fix), already-fixed articles are persisted (atomic writes). Un-fixed articles are unchanged. Idempotent re-run is the recovery strategy.
 - [ ] Tests: unit tests for each rule with known-good and known-bad wiki state
 - [ ] Tests: integration test for stale-backlinks auto-fix
 

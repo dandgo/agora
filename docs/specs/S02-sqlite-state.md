@@ -169,7 +169,7 @@ def compute_file_hash(path: Path) -> str:
 
 1. When a file is detected, compute its hash
 2. Query: `SELECT path FROM files WHERE sha256 = ?` with the hash
-3. If found: file is a duplicate. Log and skip
+3. If found: file is a duplicate. Log at INFO level ("Duplicate of {existing_path}, skipping"). Set status to `done` with error field `"duplicate of {existing_path}"`. Do not process.
 4. If not found: add to `pending` queue
 
 **Edge case:** Same content, different path. Both are tracked in `files` table with the same `sha256`. The first is processed; subsequent duplicates are skipped.

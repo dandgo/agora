@@ -62,6 +62,7 @@ except Timeout:
 - [ ] Lock timeout: configurable via `lock.timeout_seconds` (default: 30)
 - [ ] On timeout: exit with code 4 and message identifying that lock is held
 - [ ] Context manager API: `with FileLock(...)` for clean acquire/release
+- [ ] **Concurrent CLI semantics**: Two simultaneous write CLI commands (e.g., `process` + `retract`) — second command blocks until first releases lock (up to timeout), then proceeds or fails with timeout error. No queueing beyond filelock's internal retry.
 - [ ] Tests: unit tests for acquire, release, timeout, concurrent access
 
 ## NFRs Applied

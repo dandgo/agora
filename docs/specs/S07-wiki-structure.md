@@ -171,4 +171,10 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - **NFR-01** — Wiki is fully inspectable (plain markdown)
 - **NFR-02** — No vector DB or embeddings
 - **NFR-05** — Compatible with Obsidian as viewer
-- **NFR-09** — Atomic writes (temp file + rename)
+- **NFR-06** — No article version history: old versions are replaced on rewrite (negative constraint — S07 must NOT preserve old versions)
+- **NFR-09** — Atomic writes (temp file + rename). S07 provides `atomic_write()` as a shared utility — S13, S14, S15 reuse it for their wiki modifications.
+
+## Implementation Notes
+
+- **Category seeding**: `agora init` (S01) creates `_categories.md` with seed categories from `config.categories_seed` (list of strings, e.g., `["Concepts", "Sources", "People"]`). Each seed entry becomes a top-level heading in `_categories.md`. S07 reads and updates this file during article writes.
+- **Dual responsibility**: S07 defines both the wiki schema (data contract: frontmatter fields, wikilink format, index structure) and the wiki writer (I/O implementation). Other specs depend on the schema; only S07 implements the writer. If this becomes unwieldy, the schema could be extracted into a separate document, but for v1 they live together.

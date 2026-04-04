@@ -24,6 +24,7 @@ Implement optional `.meta.yaml` sidecar files for raw inputs. These provide hint
 - [ ] Detect `raw/<filename>.meta.yaml` alongside raw files
 - [ ] Parse YAML with fields: `source_url`, `source_type`, `priority`, `relates_to`, `notes`
 - [ ] All fields optional — absent sidecar means agent infers everything from content
+- [ ] **Loading point**: Sidecar loaded during format conversion step (S03), before agent. Sidecar data merged into `ConversionResult.metadata` dict and passed to agent as part of the user message template (S06).
 - [ ] Sidecar data passed to agent as additional context during ingestion
 - [ ] `source_url` flows into article frontmatter `sources` field
 - [ ] `priority` influences processing order (high before normal before low)

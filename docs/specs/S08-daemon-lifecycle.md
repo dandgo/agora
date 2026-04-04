@@ -251,7 +251,7 @@ on_modified(path):
 - [ ] **Main event loop**: Sequential FIFO processing of files; no async/await
 - [ ] **Watchdog integration**: `watchdog.Observer` runs in background thread (library-managed); enqueues files without blocking main loop
 - [ ] **Thread safety**: File queue protected by `threading.Lock` or `queue.Queue`; shutdown flag is simple `bool` read by main loop
-- [ ] **Signal handlers**: SIGTERM, SIGINT, SIGHUP registered to set `_shutdown_requested` flag (not async signals)
+- [ ] **Signal handlers**: SIGTERM, SIGINT, SIGHUP registered via `signal.signal()` to set `_shutdown_requested` flag. **Note**: `signal.signal()` handlers run on main thread only. If main thread is blocked on `litellm.completion()`, signal is deferred until that call returns. This is acceptable — "finish current file" semantics mean the signal waits for the current LLM call to complete naturally.
 - [ ] **Graceful shutdown**: Main loop checks `_shutdown_requested` between files; finishes current file before exit
 - [ ] **Daemonization**: `python-daemon` library preferred; manual fork fallback; `--foreground` only mode if needed
 - [ ] **PID file at `.agora/daemon.pid`**: Stored atomically (temp + rename); checked on startup for already-running daemon
