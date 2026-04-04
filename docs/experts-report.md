@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 12    | 22        |
+| MAJOR    | 34    | 14    | 20        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **26**| **47**    |
+| **Total**| **73**| **28**| **45**    |
 
 ---
 
@@ -93,8 +93,8 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-10   | No connection management strategy. No specification of single long-lived connection (daemon) vs. per-request (CLI). No mention of `check_same_thread=False`. No context manager pattern for cleanup. | S02 | Python | `[ ]` TODO |
-| M-11   | No schema version tracking. "Forward-only migrations" policy but no `PRAGMA user_version` or `_meta` table. No way to know if the database needs DDL updates on a new release. | S02 | Python | `[ ]` TODO |
+| M-10   | No connection management strategy. No specification of single long-lived connection (daemon) vs. per-request (CLI). No mention of `check_same_thread=False`. No context manager pattern for cleanup. | S02 | Python | `[x]` DONE |
+| M-11   | No schema version tracking. "Forward-only migrations" policy but no `PRAGMA user_version` or `_meta` table. No way to know if the database needs DDL updates on a new release. | S02 | Python | `[x]` DONE |
 | M-12   | Dual source of truth for article provenance. Tracked in both SQLite `files` table and YAML frontmatter `sources` field. No reconciliation mechanism if they diverge after a crash. | S02, S07 | Architect | `[ ]` TODO |
 | M-13   | SQLite corruption and locking unhandled. No integrity check on startup. No recovery or rebuild-from-filesystem fallback. No busy_timeout specified. | S02 | Architect | `[ ]` TODO |
 

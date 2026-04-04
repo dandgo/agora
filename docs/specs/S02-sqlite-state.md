@@ -36,9 +36,10 @@ Implement the SQLite database at `.agora/state.db` with the `files`, `metrics`, 
 
 **Connection strategy:**
 
-- **Daemon process**: Single long-lived connection for the entire lifetime of `agora start`. Connection is initialized once and reused for all reads/writes.
-- **CLI commands** (`agora search`, `agora status`, etc.): Each CLI invocation creates a short-lived connection, performs its operation, and closes. These are readers only (no writes from CLI).
-- **Initialization pattern**: Use a context manager or singleton to ensure pragmas are set before creating tables.
+- **Daemon process**: Single long-lived connection for the entire lifetime of `agora start`. Connection is initialized once and reused for all reads/writes. **Important:** Initialize with `check_same_thread=False` to allow the background watchdog thread (S08) to read the database while the main thread is writing.
+- **CLI commands** (`agora search`, `agora status`, etc.): Each CLI invocation creates a short-lived connection, performs its operation, and closes (using a context manager for cleanup). These are readers only (no writes from CLI).
+- **Initialization pattern**: Use a context manager (e.g., `contextlib.contextmanager`) or singleton pattern to ensure pragmas are set atomically before creating tables. Guarantee that schema version is checked on every new connection (CLI) and once on daemon startup.
+- **Thread safety for daemon connection**: Main thread owns the connection; background threads (watchdog) only read via `SELECT` queries that don't require transaction control. No concurrent writes from multiple threads (only the main loop writes).
 
 **WAL mode details:**
 
@@ -182,7 +183,10 @@ def compute_file_hash(path: Path) -> str:
 - [ ] **Foreign keys enforced**: `PRAGMA foreign_keys=ON`
 - [ ] **Schema versioning**: `_meta` table stores `schema_version=1`; checked on each new connection
 - [ ] **Connection management**: Daemon uses single long-lived connection; CLI commands use short-lived read-only connections
-- [ ] **Pragmas applied before schema creation**: All initialization pragmas set atomically before DDL
+- [ ] **check_same_thread=False**: Daemon connection initialized with `check_same_thread=False` to allow background watchdog thread to read database
+- [ ] **Context manager pattern**: Connection initialization uses context manager for cleanup and pragma atomicity
+- [ ] **Pragmas applied before schema creation**: All initialization pragmas set atomically before DDL (temp table test ensures order)
+- [ ] **Schema version checked on every connection**: CLI commands verify schema version on open; daemon checks once at startup
 - [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `created_at`, `updated_at`
 - [ ] `metrics` table: `id`, `file_id` (FK), `tokens_input`, `tokens_output`, `estimated_cost_usd`, `processing_time_ms`, `articles_created`, `articles_updated`, `timestamp`
 - [ ] `budgets` table: `id`, `scope`, `window_start`, `tokens_used`, `cost_usd` (UNIQUE on scope + window_start)
