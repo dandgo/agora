@@ -1,0 +1,31 @@
+# Architecture Decision Records
+
+This directory contains Architecture Decision Records (ADRs) for the Agora project. Each ADR documents a significant technical decision, its context, and consequences.
+
+## Format
+
+Each ADR follows this structure:
+- **Status**: Accepted, Proposed, Deprecated, Superseded
+- **Context**: Why the decision was needed
+- **Decision**: What was decided
+- **Consequences**: Trade-offs and implications
+
+## Index
+
+| ADR | Title | Status |
+|-----|-------|--------|
+| [001](001-split-llm-client-from-agent.md) | Split LLM client from ReAct agent | Accepted |
+| [002](002-sqlite-wal-mode.md) | SQLite WAL mode for concurrent access | Accepted |
+| [003](003-synchronous-daemon-with-watchdog-thread.md) | Synchronous daemon with watchdog thread | Accepted |
+| [004](004-pipeline-orchestration-in-daemon.md) | Pipeline orchestration owned by daemon | Accepted |
+| [005](005-deterministic-backlinks.md) | Deterministic backlink maintenance | Accepted |
+| [006](006-filelock-library.md) | filelock library for write coordination | Accepted |
+| [007](007-atomic-write-pattern.md) | Atomic write with fsync and os.replace | Accepted |
+| [008](008-no-cross-file-atomicity.md) | No cross-file atomicity — idempotent reprocessing | Accepted |
+| [009](009-model-fallback-and-task-overrides.md) | Model fallback and task-specific overrides | Accepted |
+| [010](010-click-cli-framework.md) | Click as CLI framework | Accepted |
+| [011](011-typed-config-dataclasses.md) | Typed config with dataclasses | Accepted |
+| [012](012-bounded-context-not-o1.md) | Bounded context per operation (not O(1)) | Accepted |
+| [013](013-v1-lint-deterministic-rules-only.md) | V1 lint: deterministic rules only | Accepted |
+| [014](014-web-search-deferred-to-v2.md) | Web search deferred to v2 | Accepted |
+| [015](015-dry-run-writer-abstraction.md) | DryRunWriter abstraction for testability | Accepted |

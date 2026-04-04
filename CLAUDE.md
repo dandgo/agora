@@ -39,9 +39,13 @@ S06a (LLM Client & Chunking)
 
 Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is strictly sequential**, taking ~7–8 person-weeks. Plan accordingly.
 
-## Experts Review
+## Architecture Decisions
 
-A 5-reviewer validation of all specs and requirements lives in `docs/experts-report.md`. All 73 findings (10 critical, 34 major, 29 minor) have been resolved. The report remains useful as a reference for design decisions and trade-offs documented during the review process.
+Architecture Decision Records live in `docs/architecture/decisions/`. Each ADR documents a significant technical decision with context, rationale, and consequences. See the [README](docs/architecture/decisions/README.md) for the full index.
+
+Key decisions: LLM client split from agent (ADR-001), SQLite WAL mode (ADR-002), synchronous daemon with watchdog thread (ADR-003), pipeline orchestration in daemon (ADR-004), deterministic backlinks (ADR-005), filelock library (ADR-006), atomic writes (ADR-007), no cross-file atomicity (ADR-008), model fallback strategy (ADR-009).
+
+**When making architectural decisions, record them as a new ADR** in `docs/architecture/decisions/` following the existing format and update the README index.
 
 ## Architecture
 
