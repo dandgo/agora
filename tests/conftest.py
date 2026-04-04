@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -41,7 +42,7 @@ def sample_files() -> Path:
 
 
 @pytest.fixture()
-def state_db(tmp_path: Path) -> sqlite3.Connection:
+def state_db(tmp_path: Path) -> Generator[sqlite3.Connection, None, None]:
     """Provide a file-backed SQLite database with full schema for unit tests.
 
     Uses a file in ``tmp_path`` so WAL mode works correctly (WAL is not
@@ -51,11 +52,11 @@ def state_db(tmp_path: Path) -> sqlite3.Connection:
     db_path = tmp_path / "test_state.db"
     with get_connection(db_path) as conn:
         init_db(conn)
-        yield conn  # type: ignore[misc]
+        yield conn
 
 
 @pytest.fixture()
-def state_db_wal(tmp_path: Path) -> tuple[Path, sqlite3.Connection]:
+def state_db_wal(tmp_path: Path) -> Generator[tuple[Path, sqlite3.Connection], None, None]:
     """Provide a file-backed WAL-mode database for integration tests.
 
     Returns a ``(db_path, conn)`` tuple so tests can open additional
@@ -64,4 +65,4 @@ def state_db_wal(tmp_path: Path) -> tuple[Path, sqlite3.Connection]:
     db_path = tmp_path / "test_state_wal.db"
     with get_connection(db_path) as conn:
         init_db(conn)
-        yield db_path, conn  # type: ignore[misc]
+        yield db_path, conn

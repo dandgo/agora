@@ -116,6 +116,16 @@ Run `@validate-specs` to validate specs, fix all findings, and update the checkl
 
 Run `python scripts/validate_specs.py` standalone if you only want to check without fixing.
 
+## Pre-Commit Checks
+
+Before finishing any implementation work, always run these checks and fix all errors:
+
+```bash
+uv run ruff check agora/ tests/       # lint (must pass with zero errors)
+uv run pyright agora/ tests/           # type check (must pass with zero errors)
+uv run pytest                          # tests (must all pass)
+```
+
 ## CLI Entry Points
 
 The main CLI is `agora` with subcommands: `init`, `start`, `stop`, `status`, `process`, `search`, `lint`, `archive`, `retract`, `ask`, `config`, `stats`, `dry-run`, `logs`, `budget reset`. Exit codes: 0 (success), 1 (general error), 2 (usage), 3 (config), 4 (daemon), 5 (processing).

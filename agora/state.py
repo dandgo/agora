@@ -30,9 +30,9 @@ __all__ = [
     "recover_stale_processing",
     "transition_done_to_pending",
     "transition_failed_to_pending",
+    "transition_pending_to_processing",
     "transition_processing_to_done",
     "transition_processing_to_failed",
-    "transition_pending_to_processing",
 ]
 
 log = logging.getLogger(__name__)
@@ -125,10 +125,19 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
     """
     if read_only:
         uri = f"file:{path}?mode=ro"
-        conn = sqlite3.connect(uri, uri=True, check_same_thread=False, isolation_level="")
+        conn = sqlite3.connect(
+            uri,
+            uri=True,
+            check_same_thread=False,
+            isolation_level="",  # pyright: ignore[reportArgumentType]
+        )
         conn.execute("PRAGMA query_only=ON")
     else:
-        conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level="")
+        conn = sqlite3.connect(
+            str(path),
+            check_same_thread=False,
+            isolation_level="",  # pyright: ignore[reportArgumentType]
+        )
     try:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")

@@ -6,18 +6,15 @@ import sqlite3
 import threading
 from pathlib import Path
 
-import pytest
-
 from agora.state import (
+    check_db_integrity,
     get_connection,
-    init_db,
     insert_file,
+    recover_stale_processing,
     transition_failed_to_pending,
     transition_pending_to_processing,
     transition_processing_to_done,
     transition_processing_to_failed,
-    check_db_integrity,
-    recover_stale_processing,
 )
 
 

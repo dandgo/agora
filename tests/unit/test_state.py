@@ -6,7 +6,7 @@ import ast
 import hashlib
 import sqlite3
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -26,7 +26,6 @@ from agora.state import (
     transition_processing_to_done,
     transition_processing_to_failed,
 )
-
 
 # -----------------------------------------------------------------------
 # Connection factory
@@ -89,9 +88,8 @@ class TestGetConnection:
         db = tmp_path / "ro.db"
         with get_connection(db) as conn:
             init_db(conn)
-        with get_connection(db, read_only=True) as ro:
-            with pytest.raises(sqlite3.OperationalError):
-                ro.execute("INSERT INTO _meta (key, value) VALUES ('x', 'y')")
+        with get_connection(db, read_only=True) as ro, pytest.raises(sqlite3.OperationalError):
+            ro.execute("INSERT INTO _meta (key, value) VALUES ('x', 'y')")
 
 
 # -----------------------------------------------------------------------
@@ -393,7 +391,7 @@ class TestIntegrityCheck:
         """U33: Corrupt DB raises PermanentError."""
         mock_conn = MagicMock(spec=sqlite3.Connection)
         mock_row = MagicMock()
-        mock_row.__getitem__ = lambda self, idx: "*** table files: row corruption"
+        mock_row.__getitem__ = lambda self, idx: "*** table files: row corruption"  # type: ignore[assignment]
         mock_conn.execute.return_value.fetchone.return_value = mock_row
         with pytest.raises(PermanentError, match="integrity check failed"):
             check_db_integrity(mock_conn)
