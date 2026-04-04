@@ -1,6 +1,12 @@
-# Architecture Decision Records
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this directory.
+
+## Architecture Decision Records
 
 This directory contains Architecture Decision Records (ADRs) for the Agora project. Each ADR documents a significant technical decision, its context, and consequences.
+
+**When making new architectural decisions**, create a new ADR with the next sequential number following the format below, and add it to the index.
 
 ## Format
 

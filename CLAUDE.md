@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpathy's approach. Raw material (articles, papers, repos, images) goes into `raw/`, a ReAct agent ingests and structures it into interlinked markdown wiki articles in `wiki/`.
 
-**This is not a RAG system.** No vector store, no embeddings, no retrieval pipeline. The `.md` files are the context — the agent reads indexes, summaries, and articles directly. Context scales with task complexity, not wiki size (O(1) per operation).
+**This is not a RAG system.** No vector store, no embeddings, no retrieval pipeline. The `.md` files are the context — the agent reads indexes, summaries, and articles directly. Context is bounded per operation regardless of wiki size (see ADR-012).
 
 ## Current State
 
@@ -41,11 +41,11 @@ Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is stri
 
 ## Architecture Decisions
 
-Architecture Decision Records live in `docs/architecture/decisions/`. Each ADR documents a significant technical decision with context, rationale, and consequences. See the [README](docs/architecture/decisions/README.md) for the full index.
+Architecture Decision Records live in `docs/architecture/decisions/`. Each ADR documents a significant technical decision with context, rationale, and consequences. See `docs/architecture/decisions/CLAUDE.md` for the full index.
 
 Key decisions: LLM client split from agent (ADR-001), SQLite WAL mode (ADR-002), synchronous daemon with watchdog thread (ADR-003), pipeline orchestration in daemon (ADR-004), deterministic backlinks (ADR-005), filelock library (ADR-006), atomic writes (ADR-007), no cross-file atomicity (ADR-008), model fallback strategy (ADR-009).
 
-**When making architectural decisions, record them as a new ADR** in `docs/architecture/decisions/` following the existing format and update the README index.
+**When making architectural decisions, record them as a new ADR** in `docs/architecture/decisions/` following the existing format and update the `CLAUDE.md` index there.
 
 ## Architecture
 
@@ -60,24 +60,35 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 ## Tech Stack
 
-- **Language**: Python
+- **Language**: Python >=3.11
+- **Build**: `hatchling` backend, `pyproject.toml` (see S01 for full dependency list)
+- **CLI**: `click` (ADR-010)
 - **LLM routing**: `litellm` (supports LM Studio, Ollama, Anthropic, OpenAI, OpenRouter)
 - **File watching**: `watchdog`
+- **File locking**: `filelock` (ADR-006)
 - **Format conversion**: `pypdf`, `beautifulsoup4`, `python-docx`, `csv` (stdlib), `nbformat`
 - **Agent**: Custom ReAct implementation (no framework)
+- **Config**: Typed dataclasses (ADR-011)
 - **Install**: `pip install agora-kb` / `pipx install agora-kb`
 
 ## Key Design Decisions
 
 - **No embeddings** — plain markdown is the entire knowledge representation
 - **Incremental processing** — only new/changed files reprocessed; SHA-256 for change detection
-- **Atomic writes** — temp file + `os.replace()` for file-sync safety
-- **Idempotent rewrites** — LLM rewrites full articles each time, no incremental merge
-- **Layered config** — CLI flags > project `.agora/settings.json` > user `~/.agora/settings.json`
+- **Atomic writes** — `os.fsync()` + `os.replace()` via shared `atomic_write()` utility (ADR-007)
+- **Idempotent rewrites** — LLM rewrites full articles each time; crash recovery via reprocessing (ADR-008)
+- **Layered config** — CLI flags > project `.agora/settings.json` > user `~/.agora/settings.json` > compiled defaults
 - **Context-aware chunking** — chunk size computed dynamically from model context window
-- **Forward-only schema** — no retroactive SQLite migrations
+- **Forward-only schema** — no retroactive SQLite migrations; `_meta` table tracks schema version
 - **pathlib everywhere** — all file manipulation uses `pathlib.Path`, not `os.path`
+- **Model fallback** — fallback list + task-specific overrides for cost optimization (ADR-009)
+
+## Docs Structure
+
+- `docs/requirements.md` — full requirements document with FRs, NFRs, and design details
+- `docs/specs/` — 22 implementation specs organized in 4 phases (see `docs/specs/CLAUDE.md`)
+- `docs/architecture/decisions/` — 15 ADRs (see `docs/architecture/decisions/CLAUDE.md`)
 
 ## CLI Entry Points
 
-The main CLI is `agora` with subcommands: `init`, `start`, `stop`, `status`, `process`, `search`, `lint`, `archive`, `retract`, `ask`, `config`, `stats`, `dry-run`, `logs`.
+The main CLI is `agora` with subcommands: `init`, `start`, `stop`, `status`, `process`, `search`, `lint`, `archive`, `retract`, `ask`, `config`, `stats`, `dry-run`, `logs`. Exit codes: 0 (success), 1 (general error), 2 (usage), 3 (config), 4 (daemon), 5 (processing).
