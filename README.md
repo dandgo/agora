@@ -18,17 +18,23 @@ The wiki is [Obsidian](https://obsidian.md)-compatible with bidirectional backli
 
 ## Requirements
 
-- Python 3.11+
+- Python >=3.14
 - An LLM provider (Anthropic, OpenAI, OpenRouter, or local via LM Studio / Ollama)
 
 ## Installation
 
 ```bash
+# From PyPI (planned)
+pip install agora-kb
+
 # From source
 pip install -e .
 
-# Or with dev dependencies
+# With dev dependencies
 pip install -e ".[dev]"
+
+# With dashboard TUI
+pip install -e ".[dashboard]"
 ```
 
 ## Quick Start
@@ -104,28 +110,49 @@ Key settings:
 | Conversion | `.pdf`, `.docx`, `.csv`, `.json`, `.ipynb` | Python library extraction |
 | Vision | `.png`, `.jpg`, `.jpeg`, `.svg` | LLM image description |
 
+## Architecture
+
+```
+raw/ ──► [Daemon/Watchdog] ──► [Format Conversion] ──► [ReAct Agent] ──► wiki/ (.md)
+                                     (S03)                (S06)
+                                                            │
+                                                     ┌──────┼──────┐
+                                                     ▼      ▼      ▼
+                                                  Articles  Index  Backlinks
+```
+
+- **State**: SQLite database (`.agora/state.db`) with WAL mode, tracking file processing state, SHA-256 dedup, metrics, and budgets
+- **Config**: Typed dataclass tree with layered loading (CLI > project > user > defaults)
+- **LLM routing**: `litellm` supports Anthropic, OpenAI, OpenRouter, LM Studio, Ollama
+- **Agent**: Custom ReAct implementation (no framework) with 7 tools and reflection validation
+- **Writes**: All wiki file writes are atomic (`os.fsync()` + `os.replace()`)
+
 ## Development
 
 ```bash
 # Install dev dependencies
 pip install -e ".[dev]"
 
-# Run tests
-pytest
-
-# Run tests with coverage
-pytest --cov
-
-# Lint
-ruff check .
-
-# Type check
-pyright
+# Run the full check suite (must all pass before submitting)
+uv run ruff check agora/ tests/       # lint
+uv run pyright agora/ tests/           # type check (strict mode)
+uv run pytest                          # tests
 ```
 
 ## Project Status
 
-Early development. S01 (project scaffolding, config, CLI skeleton) is complete. See `docs/specs/` for the full implementation plan across 4 phases and 22 specs.
+Phase 1 (Foundation) is complete: project scaffolding, config system, SQLite state layer, and format conversion.
+
+### Build Sequence
+
+| Phase | Specs | Status |
+|-------|-------|--------|
+| **Phase 1 — Foundation** | S01 (Scaffolding), S02 (SQLite State), S03 (Format Conversion), S04 (File Locking), S05 (Logging) | ✅ Complete |
+| **Phase 2 — Core Pipeline** | S06a (LLM Client), S06 (ReAct Agent), S07 (Wiki Structure), S08 (Daemon), S09 (Error Handling), S10 (Token Budgets) | In Progress |
+| **Phase 3 — Features** | S11 (Search), S12 (Q&A), S13 (Lint), S14 (Retract), S15 (Archive), S16 (Dry-Run) | Planned |
+| **Phase 4 — Polish** | S17 (Utility Commands), S18 (Wiki Language), S19 (Dashboard), S20 (Sidecar Metadata), S21 (Output Formats) | Planned |
+
+See `docs/specs/` for the full implementation plan and `docs/architecture/decisions/` for ADRs.
 
 ## License
 
