@@ -12,7 +12,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 __init__.py   — empty (namespace only)
 cli.py        — click CLI: `agora` group + subcommands (init implemented; others stubbed)
 config.py     — AgoraConfig dataclass tree, layered loading (CLI > project > user > defaults), dacite coercion
-errors.py     — all shared exception types (AgoraError, TransientError, PermanentError, BudgetExhaustedError, ConfigError, DaemonError, ReChunkRequired)
+errors.py     — all shared exception types (AgoraError, TransientError, PermanentError, BudgetExhaustedError, ConfigError, DaemonError, LockTimeoutError, ReChunkRequired)
+locking.py    — acquire_lock() context manager wrapping filelock.FileLock; raises LockTimeoutError on timeout
 state.py      — SQLite data access layer: connection factory, schema, state machine, SHA-256 dedup, FTS5 query helper
 util.py       — atomic_write() (fsync + os.replace)
 converters/   — format conversion layer: normalizes raw files to markdown (see converters/CLAUDE.md)

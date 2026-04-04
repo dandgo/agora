@@ -12,7 +12,7 @@ Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpath
 
 ```
 agora/                  — main Python package (see agora/CLAUDE.md)
-tests/                  — test suite (unit/, integration/, fixtures/, golden/)
+tests/                  — test suite (see tests/CLAUDE.md)
   conftest.py           — shared pytest fixtures (tmp_agora_dir, state_db, state_db_wal, mock_llm)
 docs/
   requirements.md       — full requirements (FRs, NFRs, design details)
