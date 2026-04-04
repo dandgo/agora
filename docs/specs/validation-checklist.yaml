@@ -1,0 +1,437 @@
+# Spec Validation Checklist
+# Generated: 2026-04-04
+#
+# Categories:
+#   mechanical — verified by scripts/validate_specs.py
+#   judgment   — requires human/LLM review
+#
+# Statuses: open | resolved | wont-fix | deferred
+# Severities: critical | major | minor
+
+findings:
+
+  # ── Critical ─────────────────────────────────────────────
+
+  - id: CR-01
+    title: "retry_after column missing from requirements.md files table"
+    category: mechanical
+    severity: critical
+    status: open
+    specs: [S09, S02]
+    script_check: SCHEMA-001
+    resolution: null
+
+  - id: CR-02
+    title: "slots=True not applied to nested config dataclasses in code blocks"
+    category: judgment
+    severity: critical
+    status: open
+    specs: [S01]
+    script_check: null
+    resolution: null
+
+  # ── Overlap & Scope ──────────────────────────────────────
+
+  - id: OV-01
+    title: "atomic_write() ownership ambiguity between S01 and S07"
+    category: mechanical
+    severity: major
+    status: open
+    specs: [S01, S07, S17]
+    script_check: REF-001
+    resolution: null
+
+  - id: OV-02
+    title: "FTS ownership split across S02, S07, S11 with coupling issues"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S02, S07, S11]
+    script_check: null
+    resolution: null
+
+  - id: OV-03
+    title: "file_articles table population ownership contradiction"
+    category: mechanical
+    severity: major
+    status: open
+    specs: [S02, S07, S08]
+    script_check: OWN-001
+    resolution: null
+
+  - id: OV-04
+    title: "S14 declares dependency on S06 but only uses S06a"
+    category: mechanical
+    severity: major
+    status: open
+    specs: [S14]
+    script_check: DEP-002
+    resolution: null
+
+  - id: OV-05
+    title: "S03 dependency on S02 is indirect (via S08)"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S03]
+    script_check: null
+    resolution: null
+
+  # ── Architecture ─────────────────────────────────────────
+
+  - id: AR-01
+    title: "No FTS DELETE mechanism for retraction and archive"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S02, S07, S14, S15]
+    script_check: null
+    resolution: null
+
+  - id: AR-02
+    title: "WikiWriter Protocol mixes public and internal methods"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S07]
+    script_check: null
+    resolution: null
+
+  - id: AR-03
+    title: "Pipeline.process_file() return type cannot signal per-file budget rejection"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08, S09]
+    script_check: null
+    resolution: null
+
+  - id: AR-04
+    title: "S08/S09 circular dependency blocks sequential build"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08, S09]
+    script_check: null
+    resolution: null
+
+  - id: AR-05
+    title: "S10 integration requires S06 + S08, not just S01/S02"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S10]
+    script_check: null
+    resolution: null
+
+  - id: AR-06
+    title: "Phase 3 start after S07 is overstated for S12"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S12]
+    script_check: null
+    resolution: null
+
+  - id: AR-07
+    title: "ReChunkRequired does not specify fate of prior wiki writes"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S06, S08]
+    script_check: null
+    resolution: null
+
+  - id: AR-08
+    title: "agora process --force can cause logical article conflicts with daemon"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08]
+    script_check: null
+    resolution: null
+
+  - id: AR-09
+    title: "Bidirectional import dependency between S06 and S07 types"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06, S07]
+    script_check: null
+    resolution: null
+
+  - id: AR-10
+    title: "wiki/qa/ not in S06 default allowed path prefixes"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06, S12]
+    script_check: null
+    resolution: null
+
+  # ── Python Implementation ────────────────────────────────
+
+  - id: PY-01
+    title: "Converter.supported_extensions() should be class-level"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S03]
+    script_check: null
+    resolution: null
+
+  - id: PY-02
+    title: "ConversionMetadata.dimensions typed as tuple but YAML produces lists"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S03]
+    script_check: null
+    resolution: null
+
+  - id: PY-03
+    title: "dacite pre-processing for tasks may produce already-constructed objects"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S01]
+    script_check: null
+    resolution: null
+
+  - id: PY-04
+    title: "Error hierarchy missing LockTimeoutError, StateTransitionError, ValidationError"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S01]
+    script_check: null
+    resolution: null
+
+  - id: PY-05
+    title: "ReChunkRequired should not inherit from AgoraError"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S01]
+    script_check: null
+    resolution: null
+
+  - id: PY-06
+    title: "AgentResult is mutable accumulator and output contract simultaneously"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06]
+    script_check: null
+    resolution: null
+
+  - id: PY-07
+    title: "write_article tool uses bare dict instead of ArticleFrontmatter"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06]
+    script_check: null
+    resolution: null
+
+  - id: PY-08
+    title: "SearchResult.score name conflicts with FTS5 rank semantics"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06]
+    script_check: null
+    resolution: null
+
+  - id: PY-09
+    title: "LLMResponse.cost_usd should allow None for local models"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S06a]
+    script_check: null
+    resolution: null
+
+  - id: PY-10
+    title: "No stated convention for TypedDict vs dataclass usage"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S03, S06, S07]
+    script_check: null
+    resolution: null
+
+  - id: PY-11
+    title: "NFR-03 bounded context integration test under-specified"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S06]
+    script_check: null
+    resolution: null
+
+  - id: PY-12
+    title: "No PipelineFactory wiring integration test"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08]
+    script_check: null
+    resolution: null
+
+  # ── Agent & CLI ──────────────────────────────────────────
+
+  - id: CL-01
+    title: "Exit code 4 overloaded for daemon lifecycle and mutual exclusion"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S01, S08]
+    script_check: null
+    resolution: null
+
+  - id: CL-02
+    title: "--json flag not specified for agora ask and agora dry-run"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S01, S12, S16]
+    script_check: null
+    resolution: null
+
+  - id: CL-03
+    title: "No bounded shutdown timeout for hung LLM calls"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08]
+    script_check: null
+    resolution: null
+
+  - id: CL-04
+    title: "Token truncation fallback chain is fragile"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S06]
+    script_check: null
+    resolution: null
+
+  - id: CL-05
+    title: "Pre-processing budget estimate uses input-only but per-file limit is input+output"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S10]
+    script_check: null
+    resolution: null
+
+  - id: CL-06
+    title: "Dead-letter file move not atomic with SQLite state update"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S09]
+    script_check: null
+    resolution: null
+
+  - id: CL-07
+    title: "agora process --all described as all pending but means full recompile"
+    category: judgment
+    severity: major
+    status: open
+    specs: [S08]
+    script_check: null
+    resolution: null
+
+  - id: CL-08
+    title: ".agora/current not cleaned up on crash; stale state in agora status"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S08]
+    script_check: null
+    resolution: null
+
+  - id: CL-09
+    title: "Session budget scope undefined for agora process invocations"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S10]
+    script_check: null
+    resolution: null
+
+  - id: CL-10
+    title: "agora logs --follow poll interval unspecified"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S17]
+    script_check: null
+    resolution: null
+
+  - id: CL-11
+    title: "budget reset SQL operation (zero vs delete) unspecified"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S17, S10]
+    script_check: null
+    resolution: null
+
+  - id: CL-12
+    title: "Health-check probe mechanism unspecified"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S09]
+    script_check: null
+    resolution: null
+
+  - id: CL-13
+    title: "metrics table lacks model column for cost audit"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S02]
+    script_check: null
+    resolution: null
+
+  # ── Traceability ─────────────────────────────────────────
+
+  - id: TR-01
+    title: "ADRs implemented but not cited in NFRs Applied sections"
+    category: mechanical
+    severity: minor
+    status: open
+    specs: [S02, S03, S04, S06, S06a, S07, S08, S13, S14]
+    script_check: ADR-001
+    resolution: null
+
+  - id: TR-02
+    title: "S09 and S10 have no ADR citations"
+    category: mechanical
+    severity: minor
+    status: open
+    specs: [S09, S10]
+    script_check: ADR-001
+    resolution: null
+
+  - id: TR-03
+    title: "S01 compiled defaults incomplete vs requirements.md config schema"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S01]
+    script_check: null
+    resolution: null
+
+  - id: TR-04
+    title: "check_same_thread=False rationale cites watchdog but watchdog does no SQLite reads"
+    category: judgment
+    severity: minor
+    status: open
+    specs: [S02, S08]
+    script_check: null
+    resolution: null
