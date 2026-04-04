@@ -108,6 +108,172 @@ Example:
 
 **Missing files are silently skipped** — if `~/.agora/settings.json` doesn't exist, no error; use user defaults.
 
+### Typed Config Model
+
+Configuration is loaded into a typed dataclass hierarchy (not raw dicts):
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class LLMConfig:
+    model: str = "claude-opus-4-6"
+    vision_model: str | None = None
+    fallback_models: list[str] = field(default_factory=lambda: ["claude-opus-4-6", "claude-sonnet-4-6"])
+    context_window_override: int | None = None
+    temperature: float = 0.0
+
+@dataclass
+class TaskConfig:
+    model: str | None = None  # Falls back to LLMConfig.model if None
+
+@dataclass
+class ProcessingConfig:
+    max_file_size_mb: int = 50
+    max_agent_iterations: int = 10
+
+@dataclass
+class AgoraConfig:
+    processing: ProcessingConfig = field(default_factory=ProcessingConfig)
+    llm: LLMConfig = field(default_factory=LLMConfig)
+    tasks: dict[str, TaskConfig] = field(default_factory=dict)
+    wiki_path: str = "wiki"
+    raw_path: str = "raw"
+    categories_seed: list[str] = field(default_factory=lambda: ["Concepts", "Sources", "People"])
+```
+
+**Why dataclasses over pydantic:** No additional dependency. Dataclasses provide type safety and IDE autocomplete. Validation is explicit (a `validate()` method) rather than implicit (pydantic's `__init__`). If pydantic is already a dependency for other reasons, it can replace this.
+
+### pyproject.toml
+
+```toml
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agora-kb"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "LLM-powered personal knowledge base"
+dependencies = [
+    "litellm>=1.40,<2",
+    "watchdog>=4.0,<5",
+    "pypdf>=4.0,<5",
+    "beautifulsoup4>=4.12,<5",
+    "python-docx>=1.0,<2",
+    "nbformat>=5.9,<6",
+    "click>=8.1,<9",
+    "python-daemon>=3.0,<4",
+    "filelock>=3.13,<4",
+    "chardet>=5.0,<6",
+    "pyyaml>=6.0,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+agora = "agora.cli:main"
+```
+
+**Dependency version constraints:**
+- All dependencies pinned to major version ranges (`>=X,<Y`)
+- `pypdf>=4.0` (renamed from PyPDF2; v4+ has stable API)
+- `nbformat>=5.9` (not `nbconvert` — lighter, avoids Jupyter dependency tree)
+- `csv` and `json` are stdlib (no version pin needed)
+- `click>=8.1` for CLI framework (see below)
+- `python-daemon>=3.0` for daemonization (S08)
+- `filelock>=3.13` for cross-platform file locking (S04)
+
+### CLI Framework
+
+Use **`click`** (not `argparse`) for the CLI. With 14+ subcommands, `argparse` becomes verbose and error-prone. `click` provides:
+- Decorator-based command definition
+- Automatic `--help` generation
+- Type validation for arguments
+- Built-in support for groups and subcommands
+
+```python
+import click
+
+@click.group()
+def cli():
+    """Agora — LLM-powered personal knowledge base."""
+    pass
+
+@cli.command()
+def init():
+    """Initialize a new Agora project."""
+    ...
+
+@cli.command()
+@click.option('--foreground', is_flag=True, help='Run in foreground')
+def start(foreground: bool):
+    """Start the Agora daemon."""
+    ...
+```
+
+### Exit Codes
+
+All CLI commands return POSIX-standard exit codes:
+
+| Code | Meaning | When |
+|------|---------|------|
+| 0 | Success | Command completed normally |
+| 1 | General error | Unhandled exception, invalid arguments |
+| 2 | Usage error | Invalid subcommand, missing required args (click handles this) |
+| 3 | Config error | Invalid or missing configuration |
+| 4 | Daemon error | Daemon already running, not running, failed to start |
+| 5 | Processing error | File processing failed (e.g., LLM error, conversion error) |
+
+### I/O Conventions
+
+- **Data → stdout**: Structured output (search results, status, stats) goes to stdout
+- **Status/progress → stderr**: Progress messages, warnings, and errors go to stderr
+- **`--json` flag**: All data-producing commands (`search`, `status`, `stats`, `lint`) accept `--json` for machine-readable JSON output on stdout
+- **No color by default in non-TTY**: If stdout is not a terminal, suppress ANSI color codes automatically (click handles this via `click.echo()`)
+
+### Test Infrastructure
+
+Test directory structure:
+```
+tests/
+├── conftest.py         # Shared fixtures: tmp_agora_dir, mock_llm, sample_files
+├── fixtures/           # Golden-file test data
+│   ├── sample.pdf
+│   ├── sample.pdf.expected.md
+│   ├── sample.docx
+│   ├── sample.docx.expected.md
+│   └── ...
+├── unit/               # Fast, no I/O, no LLM
+│   ├── test_config.py
+│   ├── test_state.py
+│   ├── test_converters.py
+│   └── ...
+├── integration/        # Slower, real files, mock LLM
+│   ├── test_pipeline.py
+│   ├── test_agent.py
+│   └── ...
+└── golden/             # Golden-file comparison tests
+    └── test_conversion_golden.py
+```
+
+**Key fixtures** (`conftest.py`):
+- `tmp_agora_dir`: Creates a temporary directory with `raw/`, `wiki/`, `.agora/` structure
+- `mock_llm`: A mock `LLMClient` that returns canned responses (tool calls, text) configurable per test
+- `sample_files`: Provides paths to test fixture files in `tests/fixtures/`
+- `state_db`: In-memory SQLite database with schema applied
+
+**LLM mock strategy:** Tests never call real LLMs. The `LLMClient` (S06a) is injected via constructor. Tests provide a mock that returns pre-configured `LLMResponse` objects with tool calls matching expected agent behavior.
+
+**Coverage target:** 80% line coverage minimum. Critical paths (state machine, atomic writes, agent loop) should be 95%+.
+
 ### agora init
 
 `agora init` scaffolds a new project:
@@ -121,19 +287,29 @@ Example:
 
 - [ ] `agora init` creates `raw/`, `wiki/`, `.agora/` directories
 - [ ] `agora init` writes default `.agora/settings.json` with all keys (including LLM config)
-- [ ] **LLM config**: `llm.model` (primary), `llm.vision_model` (vision, optional), `llm.fallback_models` (list), `llm.context_window_override` (optional)
+- [ ] `agora init` is idempotent — running twice doesn't overwrite existing config (merge only)
+- [ ] **Typed config model**: `AgoraConfig` dataclass with nested `LLMConfig`, `ProcessingConfig`, `TaskConfig`
+- [ ] **No raw dict access**: All config access through typed dataclass attributes (not `config["llm"]["model"]`)
+- [ ] **LLM config**: `llm.model`, `llm.vision_model`, `llm.fallback_models`, `llm.context_window_override`, `llm.temperature`
 - [ ] **Task-specific overrides**: `tasks.<task_name>.model` for lint, search, ask (optional, falls back to `llm.model`)
 - [ ] **Fallback strategy**: If primary model fails with permanent error, try next in `fallback_models` list
 - [ ] **Vision model routing**: S03 uses `llm.vision_model`; if not set, falls back to `llm.model`
 - [ ] Config loader resolves: CLI flags > `.agora/settings.json` > `~/.agora/settings.json` > compiled defaults
 - [ ] Missing config files are silently skipped (not errors)
-- [ ] `agora init` is idempotent — running twice doesn't overwrite existing config (merge only)
-- [ ] CLI entry point (`agora`) parses subcommands and routes to handlers
-- [ ] Config validation: all required top-level keys present; unknown keys are rejected
+- [ ] Config validation: all required top-level keys present; unknown keys rejected; type mismatches raise errors
 - [ ] Compiled defaults include all keys (users override only what they need)
+- [ ] **pyproject.toml**: `hatchling` build backend, `requires-python = ">=3.11"`, all dependencies with version ranges
+- [ ] **Dependency version constraints**: All deps pinned to major version ranges (`>=X,<Y`). No unpinned dependencies.
+- [ ] **CLI framework**: `click` for all subcommands with decorator-based definition and automatic `--help`
+- [ ] **Exit codes**: 0 (success), 1 (general error), 2 (usage error), 3 (config error), 4 (daemon error), 5 (processing error)
+- [ ] **I/O conventions**: data → stdout, status/errors → stderr. `--json` flag for machine-readable output.
+- [ ] **Test infrastructure**: `tests/` directory with `unit/`, `integration/`, `golden/`, `fixtures/`, `conftest.py`
+- [ ] **LLM mock strategy**: `LLMClient` injected via constructor; tests use mock returning canned `LLMResponse` objects
+- [ ] **Coverage target**: 80% minimum line coverage; critical paths 95%+
 - [ ] Tests: unit tests for config layering, precedence, missing files, and init idempotency
+- [ ] Tests: unit tests for typed config model (dataclass validation, type checking)
 - [ ] Tests: unit tests for LLM config loading (primary, vision, fallback, task-specific)
-- [ ] Tests: unit tests for fallback model resolution (simulate API failures)
+- [ ] Tests: unit tests for exit code correctness across commands
 
 ## NFRs Applied
 

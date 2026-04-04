@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 26    | 8         |
+| MAJOR    | 34    | 32    | 2         |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **40**| **33**    |
+| **Total**| **73**| **46**| **27**    |
 
 ---
 
@@ -134,9 +134,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-26   | No `pyproject.toml` specification. No build backend, entry points, Python version constraint (>=3.11 recommended), or dependency version ranges. | S01 | Python | `[ ]` TODO |
-| M-27   | No dependency version constraints anywhere. Libraries like `pypdf` (renamed from PyPDF2) and `nbconvert` have had breaking API changes across major versions. | S01 | Python | `[ ]` TODO |
-| M-28   | No typed config model specified. No pydantic `BaseModel` or dataclass for config. Risks raw dict access with typo-prone key lookups and no validation. | S01 | Python | `[ ]` TODO |
+| M-26   | No `pyproject.toml` specification. No build backend, entry points, Python version constraint (>=3.11 recommended), or dependency version ranges. | S01 | Python | `[x]` DONE |
+| M-27   | No dependency version constraints anywhere. Libraries like `pypdf` (renamed from PyPDF2) and `nbconvert` have had breaking API changes across major versions. | S01 | Python | `[x]` DONE |
+| M-28   | No typed config model specified. No pydantic `BaseModel` or dataclass for config. Risks raw dict access with typo-prone key lookups and no validation. | S01 | Python | `[x]` DONE |
 
 ### S04 — File Locking
 
@@ -154,15 +154,15 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-31   | Exit codes not defined for any CLI command. No POSIX-standard codes. Blocks scripting and CI integration. | S01 | Agent/CLI | `[ ]` TODO |
-| M-32   | Stdin/stdout/stderr conventions not defined. No `--json` flag for scriptable output. No specification of data-to-stdout vs. status-to-stderr. | S01 | Agent/CLI | `[ ]` TODO |
+| M-31   | Exit codes not defined for any CLI command. No POSIX-standard codes. Blocks scripting and CI integration. | S01 | Agent/CLI | `[x]` DONE |
+| M-32   | Stdin/stdout/stderr conventions not defined. No `--json` flag for scriptable output. No specification of data-to-stdout vs. status-to-stderr. | S01 | Agent/CLI | `[x]` DONE |
 | M-33   | `agora process <file>` / `agora process --all` not specified. Mentioned in requirements but no spec owns this command. Unclear if it needs the daemon, acquires the lock, or respects budgets. | S08 or new | Req Analyst, Agent/CLI | `[ ]` TODO |
 
 ### Testing
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-34   | No test infrastructure specification. FR-18 says "unit, integration, golden-file tests" but no spec defines: test directory structure, `conftest.py` fixtures, LLM mock strategy, CI config, or coverage targets. | S01 | Python, Req Analyst | `[ ]` TODO |
+| M-34   | No test infrastructure specification. FR-18 says "unit, integration, golden-file tests" but no spec defines: test directory structure, `conftest.py` fixtures, LLM mock strategy, CI config, or coverage targets. | S01 | Python, Req Analyst | `[x]` DONE |
 
 ### Requirements.md
 
