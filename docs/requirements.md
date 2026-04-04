@@ -101,39 +101,63 @@ Periodic LLM sweeps:
 
 ### Functional
 
+#### Core Pipeline
+
 | ID | Requirement | Priority |
 |----|------------|----------|
-| FR-01 | Filesystem watcher on `raw/` triggers ingest | Must |
-| FR-02 | Agent produces structured wiki `.md` from raw content | Must |
-| FR-03 | Bidirectional `[[wikilinks]]` between related articles | Must |
-| FR-04 | Auto-maintained master index with summaries | Must |
-| FR-05 | Hierarchical concept categorization | Must |
+| FR-01 | Daemon start/stop with graceful shutdown (finishes current file) | Must |
+| FR-02 | Filesystem watcher on `raw/` triggers ingest | Must |
+| FR-03 | Daemon catch-up: scan `raw/` for unprocessed files before entering watch mode | Must |
+| FR-04 | SHA-256 change detection — skip unchanged files, re-ingest modified, deduplicate identical content | Must |
+| FR-05 | Agent produces structured wiki `.md` from raw content | Must |
 | FR-06 | ReAct loop: reason before acting | Must |
-| FR-07 | Q&A interface against wiki content | Should |
-| FR-08 | Q&A outputs persisted into wiki | Should |
-| FR-09 | Periodic lint passes for consistency | Should |
-| FR-10 | CLI search over wiki content | Could |
-| FR-11 | Output formats: Marp slides, matplotlib charts | Could |
-| FR-12 | `agora archive` — move stale/orphaned articles to `wiki/_archive/` | Should |
-| FR-13 | CLI/TUI dashboard: status, stats, processing logs | Should |
-| FR-14 | Dashboard manual triggers: recompile, lint, Q&A | Should |
-| FR-15 | Dynamic chunk sizing relative to model context window | Must |
+| FR-07 | Dynamic chunk sizing relative to model context window | Must |
+| FR-08 | Configurable retry with exponential backoff for transient LLM failures | Must |
+| FR-09 | Dead-letter queue: files failing max retries moved to `raw/_failed/` with error log | Must |
+
+#### Wiki Structure
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-10 | Bidirectional `[[wikilinks]]` between related articles | Must |
+| FR-11 | Auto-maintained master index with summaries | Must |
+| FR-12 | Hierarchical concept categorization | Must |
+| FR-13 | Article quality tiers: stub → draft → complete | Should |
+
+#### Infrastructure
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-14 | Layered config: `~/.agora/settings.json` + project-level | Must |
+| FR-15 | `agora init` scaffolds directory structure and default config | Must |
 | FR-16 | Token budget and cost guardrails (per-file, daily, session) | Must |
-| FR-17 | Layered config: `~/.agora/settings.json` + project-level | Must |
-| FR-18 | `agora init` scaffolds directory structure and default config | Must |
-| FR-19 | `agora dry-run <file>` previews actions without writing | Should |
-| FR-20 | Article quality tiers: stub → draft → complete | Should |
-| FR-21 | Optional sidecar `.meta.yaml` for raw file metadata | Could |
-| FR-22 | Configurable wiki language — agent translates source material | Should |
-| FR-23 | `agora stats` command | Could |
-| FR-24 | SHA-256 change detection — skip unchanged files, re-ingest modified, deduplicate identical content | Must |
+| FR-17 | File-based lock for CLI/daemon write coordination | Must |
+| FR-18 | Unit, integration (mock LLM), and golden-file tests | Must |
+| FR-19 | Structured metrics in SQLite: processing time, tokens, success/failure | Should |
+
+#### Features
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-20 | Q&A interface against wiki content | Should |
+| FR-21 | Q&A outputs persisted into wiki | Should |
+| FR-22 | CLI search over wiki content | Should |
+| FR-23 | Periodic lint passes for consistency | Should |
+| FR-24 | `agora archive` — move stale/orphaned articles to `wiki/_archive/` | Should |
 | FR-25 | `agora retract <file>` traces provenance, flags/rewrites affected articles | Should |
-| FR-26 | Daemon catch-up: scan `raw/` for unprocessed files before entering watch mode | Must |
-| FR-27 | File-based lock for CLI/daemon write coordination | Must |
-| FR-28 | Unit, integration (mock LLM), and golden-file tests | Must |
-| FR-29 | Structured metrics in SQLite: processing time, tokens, success/failure | Should |
+| FR-26 | `agora dry-run <file>` previews actions without writing | Should |
+| FR-27 | Configurable wiki language — agent translates source material | Should |
+| FR-28 | CLI/TUI dashboard: status, stats, processing logs | Should |
+| FR-29 | Dashboard manual triggers: recompile, lint, Q&A | Should |
+| FR-30 | `agora config` — show effective configuration and update values | Should |
+| FR-31 | Output formats: Marp slides, matplotlib charts | Could |
+| FR-32 | Optional sidecar `.meta.yaml` for raw file metadata | Could |
+| FR-33 | `agora stats` command | Could |
+| FR-34 | `agora logs` — tail daemon log | Could |
 
 ### Non-Functional
+
+#### Architecture
 
 | ID | Requirement | Priority |
 |----|------------|----------|
@@ -142,16 +166,27 @@ Periodic LLM sweeps:
 | NFR-03 | O(1) context per operation relative to wiki size | Must |
 | NFR-04 | LLM is sole author — human rarely touches wiki directly | Must |
 | NFR-05 | Compatible with Obsidian as viewer | Should |
-| NFR-06 | Agent can use web search to fill knowledge gaps | Should |
-| NFR-07 | Per-operation cost tracking (tokens + estimated USD) | Should |
-| NFR-08 | Offline resilience: queue during outage, health-check retry, resume on reconnect | Should |
-| NFR-09 | Single-user only (multi-user out of scope for v1) | Must |
-| NFR-10 | Processing state tracked in SQLite | Must |
-| NFR-11 | Atomic writes (temp file + rename) for file-sync compatibility | Should |
-| NFR-12 | Agent context scales with task complexity, not wiki size | Must |
-| NFR-13 | No article version history — old versions replaced on rewrite | Info |
-| NFR-14 | Context window fallback: `litellm` → config override → 8K default | Must |
-| NFR-15 | Schema forward-only — no retroactive migration | Must |
+| NFR-06 | No article version history — old versions replaced on rewrite | Info |
+
+#### Operational
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| NFR-07 | Single-user only (multi-user out of scope for v1) | Must |
+| NFR-08 | Processing state tracked in SQLite | Must |
+| NFR-09 | Atomic writes (temp file + rename) for file-sync compatibility | Must |
+| NFR-10 | Schema forward-only — no retroactive migration | Must |
+| NFR-11 | Context window fallback: `litellm` → config override → 8K default | Must |
+
+#### Quality & Safety
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| NFR-12 | Input sanitization (allowlisted file types, reject executables) and prompt injection defense | Must |
+| NFR-13 | Per-operation cost tracking (tokens + estimated USD) | Should |
+| NFR-14 | Offline resilience: queue during outage, health-check retry, resume on reconnect | Should |
+| NFR-15 | Agent can use web search to fill knowledge gaps | Should |
+| NFR-16 | File-based structured logging with rotation | Should |
 
 ## Tech Stack
 
