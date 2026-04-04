@@ -99,9 +99,9 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 ## Spec Validation
 
-Run `python scripts/validate_specs.py` for deterministic cross-reference checks (schema consistency, dependency accuracy, ADR citations, ownership contradictions). Open findings are tracked in `docs/specs/validation-checklist.yaml`.
+Run `@validate-specs` to validate specs, fix all findings, and update the checklist. It runs the deterministic script, fixes mechanical issues, reviews judgment items, and updates `docs/specs/validation-checklist.yaml` automatically.
 
-Run `@validate-specs` for the full flow: script first, then LLM review of open judgment items from the checklist.
+Run `python scripts/validate_specs.py` standalone if you only want to check without fixing.
 
 ## CLI Entry Points
 

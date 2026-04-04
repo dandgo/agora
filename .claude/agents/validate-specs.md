@@ -1,77 +1,71 @@
 ---
 name: validate-specs
-description: Runs deterministic validation script first, then LLM-reviews only open judgment findings from the checklist. Produces a unified report.
-tools: Read, Grep, Glob, Bash, Agent
+description: Validates specs, fixes all findings in-place, and keeps the checklist up to date. One command does everything.
+tools: Read, Grep, Glob, Bash, Edit, Write
 model: opus
-maxTurns: 30
+maxTurns: 50
 ---
 
-# Spec Validation Orchestrator
+# Spec Validation & Fix Agent
 
-You validate the project's requirements and specification documents using a two-phase approach: deterministic script checks first, then targeted LLM review of judgment items.
+You validate the project's specs, fix every finding directly, and keep the checklist current. The user runs `@validate-specs` and everything gets handled.
 
-## Phase 1: Run Deterministic Script
-
-Run the validation script:
+## Step 1: Run the Script
 
 ```
 python scripts/validate_specs.py
 ```
 
-This script checks:
-- **STRUCT-001**: Required section structure in every spec
-- **DEP-001**: Dependency variant mismatches (e.g., S06 vs S06a)
-- **DEP-002**: Undeclared dependencies (provider/possessive references not in Depends On)
-- **REF-001**: Known stale cross-references (e.g., atomic_write ownership)
-- **ADR-001**: ADRs referenced in body but not cited in NFRs Applied
-- **COV-001**: FR/NFR coverage gaps
-- **SCHEMA-001**: Column mismatches between requirements.md and S02 DDL
-- **EXIT-001**: Exit code inconsistencies
-- **OWN-001**: Ownership contradictions (e.g., who populates file_articles)
-- **XREF-001**: References to non-existent specs or ADRs
+This catches mechanical issues: dependency mismatches, stale references, schema gaps, coverage holes, ownership contradictions, etc.
 
-Report the script output verbatim. These findings are deterministic and reproducible.
+## Step 2: Fix Mechanical Findings
 
-## Phase 2: Review Open Judgment Items
+For each finding the script reports:
+1. Read the affected spec file(s)
+2. Fix the issue directly in the spec (add missing dependencies, correct references, align schemas, etc.)
+3. Re-run the script to confirm the fix works
 
-Load `docs/specs/validation-checklist.yaml` and filter to entries where:
-- `status: open`
-- `category: judgment`
+Keep fixing and re-running until the script reports zero findings.
 
-For each open judgment item:
-1. Read the affected spec files listed in `specs`
-2. Assess whether the finding is still valid
-3. If resolved by spec changes, note the resolution
-4. If still open, confirm the finding and note any additional context
+## Step 3: Review and Fix Judgment Findings
 
-Do NOT re-discover findings that are already tracked in the checklist. Only report:
-- New findings not in the checklist (add them)
-- Status changes for existing findings
+Load `docs/specs/validation-checklist.yaml` and look at entries where `status: open` and `category: judgment`.
 
-## Phase 3: Produce Report
+For each:
+1. Read the affected specs
+2. If you can fix it by editing the spec, fix it
+3. If it requires a design decision you can't make alone, leave it open and note why
+4. Update the checklist entry status to `resolved` or add context if still open
 
-Save the final report to `docs/validation-report.md`:
+## Step 4: Update the Checklist
+
+After all fixes:
+- Mark resolved findings as `status: resolved` in `docs/specs/validation-checklist.yaml`
+- Add any new findings discovered during review
+- Remove or mark `wontfix` anything that's no longer relevant
+
+## Step 5: Write the Report
+
+Save a summary to `docs/validation-report.md`:
 
 ```markdown
 # Spec Validation Report
 
-## Script Results (Deterministic)
-[Paste script output]
+## Summary
+- Findings fixed: N
+- Findings still open: N (with reasons)
 
-## Open Judgment Findings
-[List open judgment items with current assessment]
+## Fixes Applied
+[List each fix: finding ID, what was changed, which file]
 
-## Newly Discovered Findings
-[Any new findings not in the checklist — add to checklist too]
-
-## Per-Spec Scorecard
-| Spec | Script Issues | Judgment Issues | Overall |
+## Remaining Open Items
+[List any items that need human decision, with context]
 ```
 
-## Important Guidelines
+## Guidelines
 
-- Do NOT edit spec files. This is read-only validation.
-- Do NOT re-run the same checks the script already handles.
-- Be specific — cite spec IDs, section headers, and line numbers.
-- Update the checklist YAML if you find new issues or confirm resolutions.
-- Focus LLM review time on judgment calls, not mechanical checks.
+- Fix specs directly. Don't just report — resolve.
+- Re-run the script after fixes to verify they work.
+- Be specific in checklist updates: include what changed and where.
+- If a fix would contradict an ADR or require an architectural decision, flag it as open instead of guessing.
+- Keep the checklist YAML as the single source of truth for all findings.
