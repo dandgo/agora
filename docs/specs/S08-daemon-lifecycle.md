@@ -149,6 +149,8 @@ class DebouncedQueue:
         return ready
 ```
 
+**A-03 implementation note**: When S20 (Phase 4, sidecar metadata) is built, `DebouncedQueue` will need to store priority alongside timestamps: `_pending: dict[Path, tuple[float, str]]` where the second element is the priority level (`"high"`, `"normal"`, `"low"`). `drain_ready()` will then sort by priority first, then FIFO by timestamp within the same priority level. Until S20 is implemented, the current `{path: timestamp}` structure is sufficient.
+
 **Watchdog handler** calls `debounced_queue.record_event(path)` — zero blocking, no timers, no extra threads. The main loop calls `debounced_queue.drain_ready()` on each iteration (between file processing cycles) and enqueues drained paths for hash computation and processing.
 
 **Debounce buffer**: Entries in `_pending` are refreshed on each new event for the same path. Only paths that have been quiet for `debounce_seconds` are drained. Hash computation happens after draining (on the main thread), ensuring the file is fully written.
@@ -217,14 +219,17 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 └─────────────────────────────────────────────────────────┘
 ```
 
-**On any error:**
+**On `ReChunkRequired` signal (C-01 fix):**
+- S08 owns the re-chunk depth counter. When S06 raises `ReChunkRequired(current_chunk_size)`, S08 catches it, increments `rechunk_depth` (initialized to 0 at the start of each file), re-invokes S06a's chunking engine with `chunk_size = current_chunk_size // 2`, and re-runs the agent on the new chunks. If `rechunk_depth > 2`, S08 classifies the file as a permanent error ("exceeds re-chunk depth limit") and delegates to S09 for dead-letter handling. The depth counter is per-file, not per-chunk — it resets for each new file in the processing queue.
+
+**On any other error:**
 - S09 (Error Handling) decides: transient (retry with backoff) or permanent (mark failed, record error)
 - If permanent: file state set to `failed` with error message
 - If transient: file re-queued with `retry_after` timestamp (current time + backoff delay from S09). Main loop skips files whose `retry_after` is in the future. This avoids blocking the daemon during backoff — other files continue processing.
 - File lock is released
 
 **Ownership clarification:**
-- S08 owns the orchestration loop and sequence via a **`PipelineFactory`** (ADR-019) that wires together the components for each processing run. The factory creates a configured pipeline instance with the current config, LLM client, wiki writer, and error handler.
+- S08 owns the orchestration loop, sequence, and re-chunk depth tracking via a **`PipelineFactory`** (ADR-019) that wires together the components for each processing run. The factory creates a configured pipeline instance with the current config, LLM client, wiki writer, and error handler.
 
 ### PipelineFactory Protocol
 
@@ -300,14 +305,14 @@ Both `agora start` (daemon) and `agora process` use the same `PipelineFactory` t
   - Send SIGTERM: `os.kill(pid, signal.SIGTERM)`
   - Wait up to 30 seconds for daemon to exit (poll every 0.5 seconds)
   - If still running after timeout: log warning "Daemon did not stop within 30s. Use `agora stop --force` to send SIGKILL." and exit with code 1
-  - **`agora stop --force`**: Send SIGKILL immediately after SIGTERM timeout (no confirmation prompt). Warning: SIGKILL prevents cleanup (PID file, SQLite flush, in-progress writes).
+  - **`agora stop --force`**: Send SIGKILL immediately after SIGTERM timeout (no confirmation prompt). Warning: SIGKILL prevents cleanup (PID file, SQLite flush, in-progress writes). **AG-02 note**: SIGKILL does not exist on Windows. On Windows, `--force` should use `process.terminate()` (which sends `SIGTERM` equivalent on Windows). Since daemonization is not supported on Windows (`--foreground` only), this only applies to foreground processes stopped via another terminal.
   - Exit with code 0 on success, 1 on error
 - [ ] **`agora status` workflow**:
   - Read `.agora/daemon.pid` (if not found: "Daemon not running")
   - Verify process exists: `os.kill(pid, 0)` (if not: "Daemon not running")
   - If running: query SQLite for queue size, last processed file, compute uptime
   - Report: "Daemon running (PID {pid}), queue size: N, last file: X, uptime: Ys"
-  - **Note**: `agora status` shows the last committed SQLite state, not real-time in-progress state. The daemon uses a long-lived connection; the CLI reads via a separate short-lived read-only connection. The current in-progress file may not be reflected until its processing completes and SQLite is updated.
+  - **Note**: `agora status` shows the last committed SQLite state, not real-time in-progress state. The daemon uses a long-lived connection; the CLI reads via a separate short-lived read-only connection. The current in-progress file may not be reflected until its processing completes and SQLite is updated. **AG-03 enhancement**: The daemon writes the current file path to `.agora/current` (plain text, one line) at the start of each file's processing, and deletes it on completion. `agora status` reads this file for real-time info: "Currently processing: {filename}". This is low-cost (no SQLite contention) and provides immediate feedback. If `.agora/current` exists but the daemon is not running, it indicates a crash during processing.
 - [ ] Ctrl+C in foreground mode triggers same graceful shutdown as `agora stop` (via SIGINT handler)
 - [ ] **Catch-up scan** before watch mode (synchronous, before entering main loop):
   - Scan `raw/` excluding `_failed/` and `_retracted/` (excluded directories skipped gracefully if they don't exist)
@@ -344,7 +349,8 @@ Both `agora start` (daemon) and `agora process` use the same `PipelineFactory` t
 - [ ] **`agora process <file>` command**: Process a specific file without the daemon. Uses the shared `PipelineFactory` (ADR-019) to wire together S03 → S06a → S06 → S07. Acquires write lock per wiki write operation (S04), respects token budgets (S10), updates SQLite state. Does NOT require the daemon to be running.
 - [ ] **`PipelineFactory` protocol**: Defined with `create_pipeline(config, conn, writer) -> Pipeline` and `Pipeline.process_file(path) -> AgentResult`. Both daemon and `agora process` use the same factory.
 - [ ] **`agora process` mutual exclusion**: By default, `agora process` refuses to run while the daemon is active (checks `.agora/daemon.pid` and verifies PID is alive). This prevents potential SQLite state machine conflicts where both daemon and CLI attempt to set the same file to `processing` simultaneously. If daemon is running, exit with code 4 and message: "Daemon is running (PID {pid}). Use --force to process anyway, or stop the daemon first."
-- [ ] **`agora process --force`**: Override mutual exclusion and process the file while the daemon is running. Safe because S04's per-write lock prevents interleaved wiki writes, and SQLite WAL mode handles concurrent reads. The only risk is both daemon and `agora process` picking up the same file — mitigated by the `processing` status check (first to set `processing` wins; second sees `processing` and skips).
+- [ ] **`agora process --force`**: Override mutual exclusion and process the file while the daemon is running. Safe because S04's per-write lock prevents interleaved wiki writes, and SQLite WAL mode handles concurrent reads. The only risk is both daemon and `agora process` picking up the same file — mitigated by an **atomic conditional update** (see below).
+- [ ] **Atomic `pending → processing` transition (C-02 fix)**: Both the daemon loop and `agora process` must use an atomic conditional update to claim a file: `UPDATE files SET status = 'processing' WHERE id = ? AND status = 'pending'`. After executing, check `cursor.rowcount == 1`. If `rowcount == 0`, the file was already claimed by another process — skip it. This eliminates the TOCTOU race between PID check and first SQLite write. This pattern applies everywhere a file transitions from `pending` to `processing`, including the daemon's main loop and `agora process --all`.
 - [ ] **`agora process <file>` argument validation**: File must exist under `raw/`, must pass S03 allowlist, path normalized to relative.
 - [ ] **`agora process --all` command**: Process all pending files in `raw/`. Same pipeline as single-file but iterates over all unprocessed files. Sequential FIFO by mtime. Also refuses to run while daemon is active (unless `--force`).
 - [ ] **`agora process` output format**: Logs processing progress to stderr, final summary (articles created/updated, tokens used, cost) to stdout. Supports `--json` for machine-readable output.

@@ -55,6 +55,13 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
     is Python 3.12+ only per PEP 249). isolation_level="" disables the
     legacy autocommit behavior and requires explicit transaction management.
     
+    P-04 clarification: isolation_level="" means Python will not implicitly
+    issue BEGIN statements. Use `with conn:` to explicitly manage transactions
+    (Python issues BEGIN on context manager entry, COMMIT on exit, ROLLBACK
+    on exception). Without `with conn:`, each statement executes in its own
+    implicit transaction (SQLite default). This is the recommended pattern
+    for Python 3.11 compatibility.
+    
     Args:
         path: Path to the SQLite database file.
         read_only: If True, open with PRAGMA query_only (FTS5-safe).

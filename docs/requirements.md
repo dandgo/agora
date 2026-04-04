@@ -15,7 +15,7 @@ Drop raw material (articles, papers, repos, datasets, images) into `raw/`. A ReA
 ```
 Sources --> raw/ --[ingest]--> [ReAct Agent] --[compile]--> wiki/ (.md)
                                     |                         |
-                                 cross-ref               ~N articles
+                                 wikilinks               ~N articles
                                   Q&A                    backlinks
                                   lint                   concepts
                                  index                   categories
@@ -163,7 +163,7 @@ Periodic LLM sweeps:
 |----|------------|----------|
 | NFR-01 | Wiki is fully inspectable — plain markdown files | Must |
 | NFR-02 | No vector DB or embeddings — `.md` files are the context | Must |
-| NFR-03 | Bounded context per operation: context tokens must not exceed `index_overhead` (≤2,000 tokens) + related articles (≤5 articles) regardless of wiki size. Testable: measure context tokens for a 10-article wiki vs. a 1,000-article wiki; difference must be <10%. | Must |
+| NFR-03 | Bounded context per operation: context tokens must not exceed `index_overhead` (≤2,000 tokens) + related articles (≤5 articles) regardless of wiki size. Testable: measure context tokens for a 10-article wiki vs. a 1,000-article wiki; difference must be <10%. See S06 acceptance criteria for the NFR-03 integration test. | Must |
 | NFR-04 | LLM is sole author — all wiki writes go through the agent's write path (S07 `WikiWriter`). Testable: no direct `open()` writes to wiki files outside of `WikiWriter`. | Must |
 | NFR-05 | Compatible with Obsidian as viewer | Should |
 | NFR-06 | No article version history — old versions replaced on rewrite | Info |
@@ -240,6 +240,7 @@ No incremental merge — the LLM rewrites the full article each time. This keeps
 - **Conflict markers**: contradictions flagged explicitly — never silently resolved
 - **Deduplication**: overlapping sources merged into single articles with attribution
 - **Concept merging**: when multiple raw files map to the same concept, the agent merges into a single article with all files in `sources`. The agent consults `_index.md` before creating new articles to detect existing matches.
+- **A-01 note**: Cross-references between articles are expressed through `[[wikilinks]]` in article bodies, not a separate relationship data structure. S07 derives backlinks deterministically from wikilinks (ADR-005). There is no explicit `relationship_hints` output from the agent.
 
 ### Wiki Format — Obsidian-Compatible
 

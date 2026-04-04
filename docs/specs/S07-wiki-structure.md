@@ -109,7 +109,7 @@ def atomic_write(target: Path, content: str) -> None:
 - `os.replace()` (not `os.rename()`) overwrites target atomically on all platforms including Windows
 - On failure: temp file cleaned up, target file unchanged
 
-**Shared utility:** `atomic_write()` is defined in `agora.util` (built in S01, Phase 0). S07 re-exports it for convenience: `from agora.util import atomic_write`. All call sites (S08, S13, S14, S15, S17) import from `agora.util` directly. This is the single implementation of NFR-09.
+**Shared utility (O-02 fix):** `atomic_write()` is defined in `agora.util` (built in S01, Phase 0). Uses `atomic_write()` from `agora.util` (see S01 for the canonical implementation). No changes to the implementation. All call sites (S08, S13, S14, S15, S17) import from `agora.util` directly. This is the single implementation of NFR-09.
 
 ### WikiWriter Protocol
 
@@ -148,6 +148,8 @@ class WikiWriter(Protocol):
 The default implementation (`FileSystemWikiWriter`) uses `atomic_write()` for all file operations. S16's `DryRunWriter` implements the same protocol but logs planned writes instead of executing them (see ADR-015).
 
 **Internal call chain:** `write_article()` internally calls `update_backlinks()` and `update_fts()` after writing the article file. These are implementation details — the agent (S06) only calls `write_article` and `update_index` as tools. The agent does NOT call `update_backlinks` or `update_fts` directly.
+
+**Frontmatter validation (P-05 fix):** Before writing, `write_article()` validates `frontmatter` programmatically — not just via the agent's reflection step (which is an LLM self-check). Validation checks: (1) all `Required` keys present (`title`, `status`, `tags`, `sources`, `categories`, `date_created`, `date_modified`), (2) `status` is one of `stub`/`draft`/`complete`, (3) `confidence` is one of `high`/`medium`/`low` if present, (4) `tags` and `sources` are non-empty lists. On validation failure, raise a tool error (not fatal) with the specific missing/invalid fields, giving the agent a retry opportunity. This is a ~10-line validation function, not a schema library.
 
 ### Cross-File Write Ordering
 
@@ -191,7 +193,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] `agora init` creates minimal placeholder `_categories.md`; S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
 - [ ] **Atomic write utility**: `atomic_write(target, content)` defined in `agora.util` (S01, Phase 0); S07 re-exports for convenience. S13, S14, S15, S17 import from `agora.util` directly.
-- [ ] **`file_articles` tracking**: On each `write_article` call, insert a row into S02's `file_articles` table mapping the current raw file to the article path written. This enables O(1) reconciliation during S08 catch-up scan and efficient retraction (S14).
+- [ ] **`file_articles` tracking (C-03 fix)**: S08's orchestrator (not WikiWriter) populates the `file_articles` table. After each `write_article` call returns a `WriteResult`, S08 inserts a row into S02's `file_articles` table mapping the current raw `file_id` to the article path written. This design keeps WikiWriter stateless (it does not need to know which raw file is being processed) while ensuring the mapping is always recorded. The orchestrator knows both the raw file ID and the article path from the `WriteResult`. This enables O(1) reconciliation during S08 catch-up scan and efficient retraction (S14).
 - [ ] **Temp file same directory**: temp files created in same directory as target (same-filesystem guarantee for atomic rename)
 - [ ] **os.fsync() before rename**: all writes flush to disk before atomic rename for durability
 - [ ] **os.replace() not os.rename()**: cross-platform atomic overwrite (Windows compatible)

@@ -66,6 +66,7 @@ def classify_os_error(err: OSError) -> ErrorClassification:
 - [ ] Max retries configurable (default: 3)
 - [ ] On transient LLM failure: increment `retries`, update `error`, set `retry_after` timestamp (current time + backoff delay), keep status `pending`. Main loop (S08) skips files whose `retry_after` is in the future — other files continue processing without blocking.
 - [ ] On max retries exhausted: move file to `raw/_failed/`, write error log alongside, set status `failed`
+- [ ] **Dead-letter error log format (C-04 fix)**: Error log filename: `<original_filename>.error.json`. Content is machine-parseable JSON: `{"file": "<original_filename>", "error": "<error message>", "retries": N, "last_attempt": "<ISO 8601 timestamp>", "classification": "permanent|transient", "traceback": "<last stack trace or null>"}`. This enables future automation (e.g., `agora retry-failed` or dashboards). Written atomically via `atomic_write()` from `agora.util`.
 - [ ] `raw/_failed/` directory auto-created if needed
 - [ ] **Offline resilience**:
   - New files queued as `pending` in SQLite when LLM unreachable
@@ -79,7 +80,7 @@ def classify_os_error(err: OSError) -> ErrorClassification:
   - Network mount unavailable (`errno.ESTALE`, `errno.EIO`): treat as transient if wiki path is on a network mount; retry after health check
   - `os.replace()` failure: temp file cleaned up (S07 handles this), file marked `failed`
   - Permission denied (`errno.EACCES`): permanent failure, log and mark `failed`
-- [ ] **Dependency note**: The exception hierarchy and `ErrorClassification` enum are defined in `agora.errors` (S01 scope, Phase 0). S09 imports them (does NOT re-export) and adds retry logic, dead-letter handling, and filesystem error classification. All consumers import from `agora.errors` directly. Build order: `agora.errors` types built with S01, S09's retry/dead-letter integration built after S08.
+- [ ] **Dependency note**: The exception hierarchy and `ErrorClassification` enum are defined in `agora.errors` (S01 scope, Phase 0). S09 imports them (does NOT re-export) and adds retry logic, dead-letter handling, and filesystem error classification. All consumers import from `agora.errors` directly. Build order: `agora.errors` types built with S01, S09's retry/dead-letter integration built after S08. **O-03 cross-reference**: Config keys `processing.max_retries`, `processing.retry_backoff_base_seconds`, `processing.health_check_interval_seconds` are defined in S01's `ProcessingConfig` dataclass.
 - [ ] **Three distinct budget exhaustion paths** (each with different control flow and recovery):
   - **Path 1 — Daemon pause** (`BudgetExhaustedError`): Pre-processing check (S10) detects daily/session budget exhausted → raises `BudgetExhaustedError` → caught by S08 main loop → daemon enters polling/pause state. All files remain queued. Resumes on budget reset or daily window rollover.
   - **Path 2 — Mid-processing finish** (`budget_exceeded: bool` return signal): Running total (S10) detects budget exceeded during agent loop → S10 sets a `budget_exceeded` flag on the budget tracker → S06 checks this flag before each iteration → agent calls `finish` with partial results. This is NOT an exception — it's a cooperative signal. File is marked `done` if at least one article was written, otherwise `failed`.

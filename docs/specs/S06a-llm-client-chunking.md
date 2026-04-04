@@ -98,6 +98,8 @@ class LLMResponse:
     cost_usd: float               # estimated cost via litellm.completion_cost()
 ```
 
+**P-06 note**: `slots=True` on `ToolCall` and `LLMResponse` prevents adding attributes at runtime (no monkey-patching). This is the correct trade-off for high-frequency response objects. Test fixtures should construct instances normally via the constructor, not via dynamic attribute assignment.
+
 **Dispatch contract:** S06 receives `LLMResponse.tool_calls`, iterates each `ToolCall`, looks up `function_name` in the tool registry, calls the handler with `arguments`, and feeds the result back as the next assistant message. Unknown `function_name` values are logged as errors and count toward the failure limit.
 
 **Vision support**: `complete_vision()` uses the model configured in `config.llm.vision_model` (falls back to `config.llm.model`). It encodes the image as base64 and sends it as a content block per the litellm multimodal API.

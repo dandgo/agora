@@ -13,7 +13,7 @@ Implement `agora lint` — deterministic rule-based checks that validate link in
 ## Depends On
 
 - **S07** — wiki structure (articles, index, categories to lint)
-- **S04** — file locking (lint is a write command)
+- **S04** — file locking (conditional — only required when `stale-backlinks` auto-fix is enabled; read-only lint modes bypass the lock)
 
 > **Note**: S06 dependency removed for v1. V1 lint has zero LLM calls (ADR-013). LLM-powered rules (v2) will add S06 as a dependency.
 
@@ -51,7 +51,7 @@ To prevent scope creep, v1 lint implements a **fixed set of 5 rules**. Each rule
 - [ ] **missing-frontmatter**: flag articles missing required frontmatter fields
 - [ ] **stale-backlinks**: flag and optionally auto-fix `related` entries pointing to non-existent articles
 - [ ] Auto-fix only for `stale-backlinks` (remove dead entries); all other rules report only
-- [ ] Acquires write lock (S04) since stale-backlinks may update articles
+- [ ] Acquires write lock (S04) only when `stale-backlinks` auto-fix is enabled. Read-only lint (all other rules, or `stale-backlinks` in report-only mode) bypasses the lock entirely (O-04 fix).
 - [ ] Budget tracking applies (S10) — though v1 rules cost $0 (no LLM)
 - [ ] Output: report of findings (terminal, one line per violation); `--json` for machine-readable
 - [ ] Exit code: 0 if no violations, 1 if violations found

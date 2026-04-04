@@ -34,7 +34,15 @@ from pathlib import Path
 from typing import Protocol
 
 class ConversionMetadata(TypedDict, total=False):
-    """Typed metadata fields that converters may populate."""
+    """Typed metadata fields that converters may populate.
+    
+    P-01 note: All fields are optional at the type level because field
+    availability depends on the converter (e.g., PDFConverter always knows
+    page_count, CSVConverter always knows word_count, but neither field is
+    universal). Consumers must check for field presence at runtime. A
+    per-converter TypedDict refinement could be added in v2 for stricter
+    static analysis.
+    """
     title: str
     author: str
     page_count: int
