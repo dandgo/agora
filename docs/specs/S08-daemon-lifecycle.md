@@ -75,7 +75,7 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
    - Check if process is running: `os.kill(pid, 0)` (does not kill, just tests existence)
    - If running: log error "Daemon already running (PID {pid})" and exit with code 1
    - If stale PID (process not running): remove PID file and continue
-2. **Daemonize**: Use `python-daemon` or manual fork (see above)
+2. **Daemonize**: Manual double-fork (see above)
 3. **Write PID**: Atomically write current PID to `.agora/daemon.pid` (temp file + rename)
 4. **Set working directory**: Change to project root (or configured via `agora_dir`)
 5. **Redirect I/O**: stdout/stderr → `.agora/daemon.log` (or configured via `log_path`), stdin → `/dev/null`
@@ -83,19 +83,12 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 
 **PID file location**: `.agora/daemon.pid` (same directory as state.db and config). Path is configurable via `daemon.pid_file` in settings.
 
-**Atomic PID write:**
+**Atomic PID write** (uses S07's `atomic_write()` utility per ADR-007):
 ```python
-import os
-pid = os.getpid()
+from agora.wiki import atomic_write
+
 pid_file = Path(".agora/daemon.pid")
-temp_file = pid_file.parent / (pid_file.name + ".tmp")
-
-# Write to temp file
-with open(temp_file, "w") as f:
-    f.write(str(pid))
-
-# Atomic rename
-os.replace(temp_file, pid_file)
+atomic_write(pid_file, str(os.getpid()))
 ```
 
 **On `agora start --foreground`:**
@@ -127,25 +120,38 @@ The watchdog library generates multiple events for a single file write (e.g., "c
 3. **Delayed hash computation**: Wait 1 second after watchdog fires before computing hash (allows file to be fully written). This prevents "mid-write hashing" errors where the file is partially written.
 4. **Queue coalescing**: If multiple events fire for the same file within the debounce window, only queue once.
 
-**Watchdog handler pseudocode:**
+**DebouncedQueue pattern** — no extra threads, main loop drives all timing:
 
-```
-on_modified(path):
-    if should_skip_event(path):
-        return
-    
-    if path in _debounce_buffer:
-        # Already pending — refresh timestamp
-        _debounce_buffer[path] = now
-        return
-    
-    # Schedule hash computation with delay
-    schedule_with_delay(1 second):
-        hash = compute_file_hash(path)
-        enqueue_if_new(path, hash)
+```python
+class DebouncedQueue:
+    """Coalesces watchdog events into a single queue entry per file."""
+
+    def __init__(self, debounce_seconds: float = 2.0):
+        self._pending: dict[Path, float] = {}  # path → last-event timestamp
+        self._lock = threading.Lock()
+        self._debounce_seconds = debounce_seconds
+
+    def record_event(self, path: Path) -> None:
+        """Called from watchdog handler thread. Updates timestamp only."""
+        with self._lock:
+            self._pending[path] = time.monotonic()
+
+    def drain_ready(self) -> list[Path]:
+        """Called from main loop. Returns paths whose debounce window has elapsed."""
+        now = time.monotonic()
+        ready = []
+        with self._lock:
+            expired = [p for p, t in self._pending.items()
+                       if now - t >= self._debounce_seconds]
+            for p in expired:
+                del self._pending[p]
+                ready.append(p)
+        return ready
 ```
 
-**Debounce buffer**: Simple dict `{path: timestamp}`. Entries expire after 2 seconds or after hash computation succeeds.
+**Watchdog handler** calls `debounced_queue.record_event(path)` — zero blocking, no timers, no extra threads. The main loop calls `debounced_queue.drain_ready()` on each iteration (between file processing cycles) and enqueues drained paths for hash computation and processing.
+
+**Debounce buffer**: Entries in `_pending` are refreshed on each new event for the same path. Only paths that have been quiet for `debounce_seconds` are drained. Hash computation happens after draining (on the main thread), ensuring the file is fully written.
 
 **Watchdog health check:** The main loop checks `observer.is_alive()` once per processing cycle (between files). If the observer thread has died (unhandled exception), log at CRITICAL level and attempt to restart the observer. If restart fails, initiate graceful shutdown — the daemon cannot detect new files without the observer.
 
@@ -160,11 +166,6 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 ```
 ┌─────────────────────────────────────────────────────────┐
 │ S08: Daemon detects file (via watchdog or catch-up)     │
-└──────────────────────┬──────────────────────────────────┘
-                       ↓
-┌─────────────────────────────────────────────────────────┐
-│ S04: Acquire exclusive file lock                        │
-│      (fails if another process is writing the file)     │
 └──────────────────────┬──────────────────────────────────┘
                        ↓
 ┌─────────────────────────────────────────────────────────┐
@@ -195,10 +196,14 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 │      Agent tool calls (write_article, update_index)    │
 │      delegate to S07 WikiWriter immediately per call.  │
 │      S07 writes are interleaved with S06 execution:    │
-│      - Write article .md files (atomic)                │
-│      - Update _index.md, _categories.md                │
-│      - Update backlinks in related articles            │
-│      - Update FTS index (search_fts)                   │
+│      ┌───────────────────────────────────────────────┐ │
+│      │ S04: Acquire lock (per wiki write operation)  │ │
+│      │   - Write article .md files (atomic)          │ │
+│      │   - Update _index.md, _categories.md          │ │
+│      │   - Update backlinks in related articles      │ │
+│      │   - Update FTS index (search_fts)             │ │
+│      │ S04: Release lock                             │ │
+│      └───────────────────────────────────────────────┘ │
 │      Output: AgentResult (articles, relationships)     │
 │      On failure: S09 error handler (retry or fail)     │
 └──────────────────────┬──────────────────────────────────┘
@@ -209,10 +214,6 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 │      - articles_created, articles_updated              │
 │      - processing_time_ms                              │
 │      - set status = 'done'                             │
-└──────────────────────┬──────────────────────────────────┘
-                       ↓
-┌─────────────────────────────────────────────────────────┐
-│ S04: Release file lock                                  │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -223,7 +224,7 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 - File lock is released
 
 **Ownership clarification:**
-- S08 owns the orchestration loop and sequence
+- S08 owns the orchestration loop and sequence via a **`PipelineFactory`** (ADR-019) that wires together the components for each processing run. The factory creates a configured pipeline instance with the current config, LLM client, wiki writer, and error handler.
 - Each step (S03, S06, S07, etc.) owns its implementation
 - S09 owns error classification and retry strategy
 - S10 owns budget decision (reject or proceed)
@@ -283,11 +284,12 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
   - Queue ordered FIFO by `mtime`
   - Drain catch-up queue, then enter main event loop
 - [ ] `watchdog` monitors `raw/` for new/changed files, enqueues them immediately (async to main loop)
-- [ ] Processing order: priority first (high > normal > low, from S20 sidecar `priority` field; default `normal`), then FIFO by `mtime` within same priority level. Catch-up queue drained before watch-mode queue.
-- [ ] Daemon holds file lock during writes (S04)
+- [ ] Processing order: FIFO by `mtime`. Catch-up queue drained before watch-mode queue. **Extension point**: when S20 (Phase 4) is built, priority sorting (high > normal > low from sidecar `priority` field) activates within same-mtime groups.
+- [ ] Daemon acquires/releases file lock per wiki write operation (S04), not for the entire pipeline
 - [ ] Daemon pauses (not exits) on budget exhaustion (FR-16 — enforced by S10)
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
-- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through metrics recording. Exact sequence: acquire lock → set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent+wiki writes (S06+S07, interleaved) → record metrics (S02) → release lock
+- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through metrics recording. Exact sequence: set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent+wiki writes (S06+S07, interleaved with per-write lock acquire/release) → record metrics (S02)
+- [ ] **Narrow lock scope**: Lock is acquired/released around each wiki I/O operation (write_article, update_index, update_backlinks), NOT held during LLM calls. This prevents CLI timeouts during agent processing.
 - [ ] **Error handling integration**: On any error, S09 classifies and decides (retry or fail); file state set accordingly
 - [ ] **Startup sequence** documented with correct ordering: init SQLite → register signals → **start watchdog BEFORE catch-up scan** → catch-up scan → enter main loop
 - [ ] **Watchdog debouncing**: Multiple events per file coalesced into single queue entry

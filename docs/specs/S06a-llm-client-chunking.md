@@ -15,6 +15,8 @@ Extracted from S06 to reduce scope and enable independent testing of LLM integra
 ## Depends On
 
 - **S01** — config for LLM provider, model, API key, context window override
+- **S03** — `ConversionResult` type used by `select_strategy()`
+- **S09** — `ErrorClassification` enum for transient/permanent error taxonomy
 
 ## Design References
 
@@ -39,7 +41,11 @@ class LLMClient:
         tools: list[dict] | None = None,
         temperature: float = 0.0,
         task: str | None = None,  # For task-specific model overrides
-    ) -> LLMResponse: ...
+    ) -> LLMResponse:
+        """Raises: TransientError, PermanentError (from S09 hierarchy).
+        All litellm exceptions are caught and wrapped — callers never see
+        raw litellm types."""
+        ...
 
     def complete_vision(
         self,
@@ -72,10 +78,16 @@ class LLMClient:
 2. If unavailable or raises, use `config.llm.context_window_override`
 3. If not set, fall back to **8,192 tokens**
 
-**Response type:**
+**Response and tool call types:**
 
 ```python
-@dataclass
+@dataclass(slots=True)
+class ToolCall:
+    id: str                       # unique ID from the LLM response
+    function_name: str            # name of the tool to invoke
+    arguments: dict[str, Any]     # parsed arguments for the tool
+
+@dataclass(slots=True)
 class LLMResponse:
     content: str | None           # text content (if any)
     tool_calls: list[ToolCall]    # tool/function calls (if any)
@@ -84,6 +96,8 @@ class LLMResponse:
     model: str                    # model ID that responded
     cost_usd: float               # estimated cost via litellm.completion_cost()
 ```
+
+**Dispatch contract:** S06 receives `LLMResponse.tool_calls`, iterates each `ToolCall`, looks up `function_name` in the tool registry, calls the handler with `arguments`, and feeds the result back as the next assistant message. Unknown `function_name` values are logged as errors and count toward the failure limit.
 
 **Vision support**: `complete_vision()` uses the model configured in `config.llm.vision_model` (falls back to `config.llm.model`). It encodes the image as base64 and sends it as a content block per the litellm multimodal API.
 

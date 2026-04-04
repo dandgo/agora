@@ -77,3 +77,5 @@ Prioritized list of changes needed, grouped by spec
 - De-duplicate findings that multiple reviewers flag.
 - Prioritize overlap detection — that's the primary concern.
 - Save the final report to `docs/validation-report.md`.
+- Use technical language.
+- Do not write code, as that is implementation, only if is necessary to explain a concept.

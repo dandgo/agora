@@ -62,6 +62,22 @@ class ErrorClassification(Enum):
 
 S06a classifies `litellm` exceptions using this enum. S09 acts on the classification (retry logic, dead-letter handling). S03 uses `PERMANENT` for corrupt files and encoding failures. This shared taxonomy breaks the circular dependency between S06a → S09 → S08.
 
+**Filesystem error classification** (for wiki writes and file I/O):
+
+```python
+import errno
+
+def classify_os_error(err: OSError) -> ErrorClassification:
+    """Classify filesystem errors by errno for retry decisions."""
+    if err.errno == errno.ENOSPC:
+        return ErrorClassification.BUDGET    # Disk full — pause daemon, systemic issue
+    if err.errno in (errno.ESTALE, errno.EIO):
+        return ErrorClassification.TRANSIENT # Network mount — retry after health check
+    if err.errno == errno.EACCES:
+        return ErrorClassification.PERMANENT # Permission denied
+    return ErrorClassification.PERMANENT     # Default: treat unknown as permanent
+```
+
 ## Acceptance Criteria
 
 - [ ] Exponential backoff: delay = `retry_backoff_base_seconds` * 2^attempt (configurable base, default: 2s)

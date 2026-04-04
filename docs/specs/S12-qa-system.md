@@ -29,7 +29,7 @@ Implement `agora ask "<question>"` — LLM-powered Q&A that uses FTS to narrow c
 - [ ] LLM synthesizes answer with source citations (wikilinks to articles used)
 - [ ] Output formats: markdown to terminal (default)
 - [ ] Answer persistence: optionally writes answer back into wiki as a new or updated article
-- [ ] Persistence controlled by config or CLI flag (e.g., `--persist`)
+- [ ] Persistence controlled by config or CLI flag (e.g., `--persist`). If `--persist`, acquire write lock (S04) before writing to wiki.
 - [ ] **Answer article schema**: Persisted answers are written to `wiki/concepts/<slug>.md` (same directory as regular articles). Frontmatter includes: `title` (the question, rephrased as a statement), `status: complete`, `confidence: medium`, `tags: [qa]`, `sources` (list of article paths consulted), `categories: ["Q&A"]`, `date_created`, `date_modified`. Body contains the synthesized answer with `[[wikilinks]]` to source articles.
 - [ ] **Wikilink traversal depth**: Agent follows up to 2 levels of `[[wikilinks]]` from initial FTS candidates. Maximum articles read per query: 10 (configurable via `processing.max_qa_articles`, default 10).
 - [ ] Budget tracking applies to Q&A operations (S10)

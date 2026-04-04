@@ -12,15 +12,12 @@ The ingest sequence (detect file → convert → check budget → run agent → 
 
 S08 (Daemon Lifecycle) owns the end-to-end pipeline orchestration. The exact sequence:
 
-1. S04: Acquire file lock
-2. S02: Set file status = `processing`
-3. S03: Format conversion (raw → markdown)
-4. S10: Check token budget
-5. S06a: Chunk content if needed
-6. S06: Run ReAct agent
-7. S07: Write articles to wiki + update indexes + update FTS
-8. S02: Record metrics, set status = `done`
-9. S04: Release file lock
+1. S02: Set file status = `processing`
+2. S03: Format conversion (raw → markdown)
+3. S10: Check token budget
+4. S06a: Chunk content if needed
+5. S06+S07: Run ReAct agent (wiki writes interleaved via WikiWriter — each write_article call triggers atomic file write, backlink update, and FTS update immediately, with S04 lock acquired/released per write operation)
+6. S02: Record metrics, set status = `done`
 
 Each downstream spec (S03, S06, S07, etc.) owns its implementation. S09 owns error classification. S08 owns the sequence.
 

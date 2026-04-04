@@ -119,8 +119,19 @@ S07 defines a `WikiWriter` protocol that encapsulates all wiki write operations.
 from typing import Protocol
 from pathlib import Path
 
+class ArticleFrontmatter(TypedDict, total=False):
+    title: Required[str]
+    status: Required[str]           # "stub" | "draft" | "complete"
+    tags: Required[list[str]]
+    sources: Required[list[str]]    # paths to raw files
+    categories: Required[list[str]]
+    date_created: Required[str]     # ISO 8601
+    date_modified: Required[str]    # ISO 8601
+    related: list[str]              # optional — article paths
+    confidence: str                 # optional — "high" | "medium" | "low"
+
 class WikiWriter(Protocol):
-    def write_article(self, path: Path, frontmatter: dict, body: str) -> WriteResult: ...
+    def write_article(self, path: Path, frontmatter: ArticleFrontmatter, body: str) -> WriteResult: ...
     def update_index(self, entries: list[IndexEntry]) -> WriteResult: ...
     def update_categories(self, categories: list[str]) -> None: ...
     def update_backlinks(self, article_path: Path, wikilinks: list[str]) -> None: ...
@@ -128,6 +139,8 @@ class WikiWriter(Protocol):
 ```
 
 The default implementation (`FileSystemWikiWriter`) uses `atomic_write()` for all file operations. S16's `DryRunWriter` implements the same protocol but logs planned writes instead of executing them (see ADR-015).
+
+**Internal call chain:** `write_article()` internally calls `update_backlinks()` and `update_fts()` after writing the article file. These are implementation details — the agent (S06) only calls `write_article` and `update_index` as tools. The agent does NOT call `update_backlinks` or `update_fts` directly.
 
 ### Cross-File Write Ordering
 

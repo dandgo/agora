@@ -12,9 +12,10 @@ Implement `agora lint` — deterministic rule-based checks that validate link in
 
 ## Depends On
 
-- **S06** — agent/LLM for consistency analysis
 - **S07** — wiki structure (articles, index, categories to lint)
 - **S04** — file locking (lint is a write command)
+
+> **Note**: S06 dependency removed for v1. V1 lint has zero LLM calls (ADR-013). LLM-powered rules (v2) will add S06 as a dependency.
 
 ## Design References
 

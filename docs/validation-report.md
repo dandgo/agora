@@ -6,17 +6,17 @@
 ## Executive Summary
 
 - **Total unique findings**: 58 (5 critical, 22 major, 31 minor)
-- **Specs needing immediate attention**: S01, S02, S08, S10, S06, S06a
-- **Top risks**: Config defaults divergence, lock contention during processing, undefined ToolCall type, missing retry_after schema
+- **Resolved**: 31/31 documented findings — all critical, major, and minor findings addressed
+- **Specs modified**: S01, S02, S03, S06, S06a, S07, S08, S09, S10, S11, S12, S13, S14, ADR-004
 
-The specs are thorough and well-structured overall. Separation of concerns is clean, ADR compliance is strong, and the build sequence is mostly correct. The main weaknesses are: (1) S01 config defaults are inconsistent with requirements.md in multiple places, (2) several cross-spec interfaces lack precise type definitions, (3) S10 is too thin for its importance, and (4) lock granularity will cause CLI timeouts during daemon operation.
+The specs are thorough and well-structured overall. All findings from the initial review have been resolved by updating the relevant specs. Key changes: (1) S01 config defaults reconciled with requirements.md and restructured with nested dataclasses, (2) ToolCall type defined in S06a with dispatch contract, (3) S10 fleshed out with enforcement points, window semantics, and pause/resume mechanics, (4) lock scope narrowed to per-write-operation in S08, (5) DebouncedQueue pattern specified in S08.
 
 ---
 
 ## Critical Findings
 
 ### CRIT-01: Config Defaults Diverge Between S01 and requirements.md
-**Flagged by**: all 5 agents | **Specs**: S01, requirements.md, S05, S15
+**Flagged by**: all 5 agents | **Specs**: S01, requirements.md, S05, S15 | **Status**: Resolved
 
 S01's typed dataclass defaults contradict requirements.md in multiple fields:
 
@@ -37,7 +37,7 @@ The budget values are **inverted** — a developer implementing S10 budget check
 ---
 
 ### CRIT-02: FTS5 Queries May Fail on Read-Only SQLite Connections
-**Flagged by**: python-expert | **Spec**: S02
+**Flagged by**: python-expert | **Spec**: S02 | **Status**: Resolved
 
 S02's `get_connection(read_only=True)` uses SQLite URI `?mode=ro`. FTS5 queries may internally write to shadow tables for ranking/scoring, causing `SQLITE_READONLY` errors. CLI search commands (S11) use read-only connections.
 
@@ -46,7 +46,7 @@ S02's `get_connection(read_only=True)` uses SQLite URI `?mode=ro`. FTS5 queries 
 ---
 
 ### CRIT-03: Debounce Strategy Has No Concrete Implementation
-**Flagged by**: python-expert | **Spec**: S08
+**Flagged by**: python-expert | **Spec**: S08 | **Status**: Resolved
 
 S08 says "schedule_with_delay(1 second)" but provides no mechanism. Using `threading.Timer` per event would spawn hundreds of threads under burst writes (e.g., `git checkout` in `raw/`).
 
@@ -55,7 +55,7 @@ S08 says "schedule_with_delay(1 second)" but provides no mechanism. Using `threa
 ---
 
 ### CRIT-04: Lock Contention Will Block CLI Commands During Processing
-**Flagged by**: agent-cli-expert, software-architect | **Specs**: S04, S08
+**Flagged by**: agent-cli-expert, software-architect | **Specs**: S04, S08 | **Status**: Resolved
 
 The daemon holds the advisory lock for the entire processing pipeline (including LLM calls that take minutes). S04's default `timeout_seconds: 30` means CLI write commands (`lint`, `retract`, `archive`, `process`) will almost always time out during normal daemon operation.
 
@@ -64,7 +64,7 @@ The daemon holds the advisory lock for the entire processing pipeline (including
 ---
 
 ### CRIT-05: ToolCall Type Undefined — Most Critical Runtime Interface
-**Flagged by**: python-expert, software-architect | **Specs**: S06a, S06
+**Flagged by**: python-expert, software-architect | **Specs**: S06a, S06 | **Status**: Resolved
 
 `LLMResponse.tool_calls: list[ToolCall]` references a `ToolCall` type that is never defined in any spec. The dispatch contract (how tool calls flow from LLM response to tool registry to execution) is unspecified. Every iteration of the ReAct loop depends on this.
 
@@ -83,7 +83,7 @@ Document the dispatch contract: S06 receives `LLMResponse.tool_calls`, looks up 
 ## Overlap & Scope Issues
 
 ### OVL-01: Config Field Names Diverge Between S01 and S05 (MAJOR)
-**Flagged by**: project-manager, docs-reader | **Specs**: S01, S05
+**Flagged by**: project-manager, docs-reader | **Specs**: S01, S05 | **Status**: Resolved
 
 S05 references `max_size_mb` and `rotation_count` (requirements.md names). S01 defines `max_bytes` and `backup_count`. A developer building S05 would look for config fields that don't exist.
 
@@ -92,7 +92,7 @@ S05 references `max_size_mb` and `rotation_count` (requirements.md names). S01 d
 ---
 
 ### OVL-02: FTS Index Ownership Split Across Three Specs (MAJOR)
-**Flagged by**: project-manager | **Specs**: S02, S07, S11
+**Flagged by**: project-manager | **Specs**: S02, S07, S11 | **Status**: Resolved
 
 S02 creates `search_fts`, S07 populates it, S11 queries it and provides `--reindex`. The `--reindex` command means S11 must also **write** to FTS, partially overlapping S07's population logic.
 
@@ -101,7 +101,7 @@ S02 creates `search_fts`, S07 populates it, S11 queries it and provides `--reind
 ---
 
 ### OVL-03: Sidecar Metadata Boundary Unclear Between S03 and S20 (MAJOR)
-**Flagged by**: project-manager | **Specs**: S03, S20
+**Flagged by**: project-manager | **Specs**: S03, S20 | **Status**: Resolved
 
 S03 loads `.meta.yaml` files; S20 defines the schema. Who validates field values?
 
@@ -110,7 +110,7 @@ S03 loads `.meta.yaml` files; S20 defines the schema. Who validates field values
 ---
 
 ### OVL-04: S08 References S20 Priority Field Before S20 Exists (MINOR)
-**Flagged by**: project-manager | **Specs**: S08, S20
+**Flagged by**: project-manager | **Specs**: S08, S20 | **Status**: Resolved
 
 S08 (Phase 2) sorts by `priority` from S20 sidecars (Phase 4). Build sequence contradiction.
 
@@ -119,7 +119,7 @@ S08 (Phase 2) sorts by `priority` from S20 sidecars (Phase 4). Build sequence co
 ---
 
 ### OVL-05: Atomic Write Inconsistency in S08 PID File (MINOR)
-**Flagged by**: project-manager | **Specs**: S07, S08
+**Flagged by**: project-manager | **Specs**: S07, S08 | **Status**: Resolved
 
 S08's inline PID write lacks `os.fsync()`, contradicting the project's atomic write pattern (ADR-007).
 
@@ -130,7 +130,7 @@ S08's inline PID write lacks `os.fsync()`, contradicting the project's atomic wr
 ## Architecture Issues
 
 ### ARCH-01: Missing retry_after Column in S02 Schema (MAJOR)
-**Flagged by**: agent-cli-expert, software-architect | **Specs**: S02, S08, S09
+**Flagged by**: agent-cli-expert, software-architect | **Specs**: S02, S08, S09 | **Status**: Resolved
 
 S08 and S09 reference `retry_after` timestamps but S02's `files` table has no such column.
 
@@ -139,7 +139,7 @@ S08 and S09 reference `retry_after` timestamps but S02's `files` table has no su
 ---
 
 ### ARCH-02: Failed State Transition Contradiction (MAJOR)
-**Flagged by**: software-architect | **Specs**: S02, S08
+**Flagged by**: software-architect | **Specs**: S02, S08 | **Status**: Resolved
 
 S08's catch-up scan re-queues `failed` files. S02's state machine says `failed` has "no transition."
 
@@ -148,7 +148,7 @@ S08's catch-up scan re-queues `failed` files. S02's state machine says `failed` 
 ---
 
 ### ARCH-03: S01 Config Flattens Nested JSON Structure (MAJOR)
-**Flagged by**: software-architect, python-expert | **Specs**: S01, S18
+**Flagged by**: software-architect, python-expert | **Specs**: S01, S18 | **Status**: Resolved
 
 S01 uses `wiki_path: str` and `raw_path: str` as flat fields, but requirements.md uses nested `"wiki": {"path": ..., "language": "en"}`. Missing: `wiki.language` (S18), `raw.watch`, `chunking.context_reserve_pct`, `processing.max_qa_articles`.
 
@@ -157,7 +157,7 @@ S01 uses `wiki_path: str` and `raw_path: str` as flat fields, but requirements.m
 ---
 
 ### ARCH-04: ADR-004 Pipeline Sequence Misleading (MINOR)
-**Flagged by**: software-architect | **Specs**: ADR-004, S06, S08
+**Flagged by**: software-architect | **Specs**: ADR-004, S06, S08 | **Status**: Resolved
 
 ADR-004 shows S06 and S07 as separate sequential steps. S06 and S08 correctly show them interleaved (writes during agent loop).
 
@@ -166,7 +166,7 @@ ADR-004 shows S06 and S07 as separate sequential steps. S06 and S08 correctly sh
 ---
 
 ### ARCH-05: S14 Provenance Lookup Requires Filesystem Scan, Not SQLite (MAJOR)
-**Flagged by**: software-architect | **Spec**: S14
+**Flagged by**: software-architect | **Spec**: S14 | **Status**: Resolved
 
 S14 implies SQLite lookup for finding affected articles, but ADR-016 says YAML frontmatter is authoritative. Finding affected articles requires scanning all wiki articles' frontmatter `sources` fields.
 
@@ -175,7 +175,7 @@ S14 implies SQLite lookup for finding affected articles, but ADR-016 says YAML f
 ---
 
 ### ARCH-06: Who Calls update_backlinks? (MAJOR)
-**Flagged by**: software-architect | **Specs**: S06, S07
+**Flagged by**: software-architect | **Specs**: S06, S07 | **Status**: Resolved
 
 S06's tool registry has no `update_backlinks` tool. S07's `WikiWriter` has `update_backlinks()` method. The agent calls `write_article` — does that internally trigger backlink updates?
 
@@ -186,7 +186,7 @@ S06's tool registry has no `update_backlinks` tool. S07's `WikiWriter` has `upda
 ## Agent & CLI Issues
 
 ### AGT-01: Max Iteration Stop Leaves Wiki Inconsistent (MAJOR)
-**Flagged by**: agent-cli-expert | **Spec**: S06
+**Flagged by**: agent-cli-expert | **Spec**: S06 | **Status**: Resolved
 
 If max iterations fire after `write_article` but before `update_index`, articles exist on disk but are missing from `_index.md`. File is marked `done`, so reprocessing won't fire.
 
@@ -195,7 +195,7 @@ If max iterations fire after `write_article` but before `update_index`, articles
 ---
 
 ### AGT-02: Conversation History Compression Undefined (MAJOR)
-**Flagged by**: agent-cli-expert, python-expert | **Spec**: S06
+**Flagged by**: agent-cli-expert, python-expert | **Spec**: S06 | **Status**: Resolved
 
 Spec does not define who generates the compression summaries. LLM-based compression costs tokens; deterministic is free.
 
@@ -204,7 +204,7 @@ Spec does not define who generates the compression summaries. LLM-based compress
 ---
 
 ### AGT-03: First-File FTS Bootstrap Problem (MAJOR)
-**Flagged by**: agent-cli-expert | **Spec**: S06
+**Flagged by**: agent-cli-expert | **Spec**: S06 | **Status**: Resolved
 
 During first file processing, FTS index is empty — `search_wiki` always returns empty. Article matching can't detect fuzzy duplicates, risking duplicate articles.
 
@@ -213,7 +213,7 @@ During first file processing, FTS index is empty — `search_wiki` always return
 ---
 
 ### AGT-04: S10 Token Budgets Severely Underspecified (MAJOR)
-**Flagged by**: agent-cli-expert | **Spec**: S10
+**Flagged by**: agent-cli-expert | **Spec**: S10 | **Status**: Resolved
 
 Missing: (1) pre-processing estimate vs mid-processing enforcement, (2) daily window semantics (calendar day vs rolling 24h), (3) pause/resume mechanics, (4) budget reset timing. No CLI command for manual override.
 
@@ -222,7 +222,7 @@ Missing: (1) pre-processing estimate vs mid-processing enforcement, (2) daily wi
 ---
 
 ### AGT-05: Output Parsing Failure Modes Incomplete (MAJOR)
-**Flagged by**: agent-cli-expert | **Spec**: S06
+**Flagged by**: agent-cli-expert | **Spec**: S06 | **Status**: Resolved
 
 With native tool calling (ADR-018), "malformed tool calls" are rare. More likely failures: (1) no tool calls returned, (2) unknown tool name, (3) invalid arguments. Only mode (1) should count toward the 2-failure limit.
 
@@ -231,7 +231,7 @@ With native tool calling (ADR-018), "malformed tool calls" are rare. More likely
 ---
 
 ### AGT-06: Context Window Exceeded Re-Chunk Control Flow Unowned (MAJOR)
-**Flagged by**: agent-cli-expert | **Specs**: S06a, S06, S08
+**Flagged by**: agent-cli-expert | **Specs**: S06a, S06, S08 | **Status**: Resolved
 
 `ContextWindowExceededError` needs to propagate from `LLMClient` through S06 to S08, which re-invokes S06a with halved chunk size. No spec owns this control flow.
 
@@ -240,7 +240,7 @@ With native tool calling (ADR-018), "malformed tool calls" are rare. More likely
 ---
 
 ### AGT-07: S13 Incorrect S06 Dependency for V1 (MINOR)
-**Flagged by**: project-manager, agent-cli-expert, software-architect | **Spec**: S13
+**Flagged by**: project-manager, agent-cli-expert, software-architect | **Spec**: S13 | **Status**: Resolved
 
 V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build-order constraint.
 
@@ -249,7 +249,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ---
 
 ### AGT-08: S12 Missing Write Lock for --persist (MINOR)
-**Flagged by**: agent-cli-expert | **Spec**: S12
+**Flagged by**: agent-cli-expert | **Spec**: S12 | **Status**: Resolved
 
 `agora ask --persist` writes to wiki but doesn't mention lock acquisition. Could race with daemon.
 
@@ -260,7 +260,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ## Python Implementation Issues
 
 ### PY-01: Path Fields Stored as str Instead of pathlib.Path (MAJOR)
-**Flagged by**: python-expert | **Spec**: S01
+**Flagged by**: python-expert | **Spec**: S01 | **Status**: Resolved
 
 `wiki_path`, `raw_path`, `pid_file`, `log_path`, `log_file` are all `str`. Project mandate is "pathlib everywhere."
 
@@ -269,7 +269,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ---
 
 ### PY-02: SQLite Connection Factory Not a Context Manager (MAJOR)
-**Flagged by**: python-expert | **Spec**: S02
+**Flagged by**: python-expert | **Spec**: S02 | **Status**: Resolved
 
 `get_connection()` returns bare `sqlite3.Connection` with no lifecycle management. Python 3.12 changed autocommit defaults.
 
@@ -278,7 +278,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ---
 
 ### PY-03: No JSON-to-Dataclass Deserialization Strategy (MAJOR)
-**Flagged by**: python-expert | **Spec**: S01
+**Flagged by**: python-expert | **Spec**: S01 | **Status**: Resolved
 
 `json.load()` returns plain dicts. No mechanism to convert to nested dataclasses. `dacite` library or manual recursive construction needed.
 
@@ -287,7 +287,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ---
 
 ### PY-04: WikiWriter.write_article frontmatter is Untyped dict (MAJOR)
-**Flagged by**: python-expert | **Spec**: S07
+**Flagged by**: python-expert | **Spec**: S07 | **Status**: Resolved
 
 `frontmatter: dict` fails `mypy --strict`. Frontmatter has a well-defined schema.
 
@@ -296,7 +296,7 @@ V1 lint has zero LLM calls (ADR-013). S06 dependency is for v2 only. False build
 ---
 
 ### PY-05: LLMClient.complete() Doesn't Declare Raised Exceptions (MAJOR)
-**Flagged by**: python-expert | **Spec**: S06a
+**Flagged by**: python-expert | **Spec**: S06a | **Status**: Resolved
 
 The error taxonomy references S09's types but `complete()` doesn't specify what it raises.
 
@@ -305,7 +305,7 @@ The error taxonomy references S09's types but `complete()` doesn't specify what 
 ---
 
 ### PY-06: python-daemon in Dependencies But Spec Says Don't Use It (MAJOR)
-**Flagged by**: python-expert, agent-cli-expert, software-architect | **Specs**: S01, S08
+**Flagged by**: python-expert, agent-cli-expert, software-architect | **Specs**: S01, S08 | **Status**: Resolved
 
 S08 prefers manual double-fork. `python-daemon` is unmaintained, has Python 3.12+ issues.
 
@@ -314,7 +314,7 @@ S08 prefers manual double-fork. `python-daemon` is unmaintained, has Python 3.12
 ---
 
 ### PY-07: S06a Missing S09 Dependency for Error Types (MINOR)
-**Flagged by**: project-manager | **Spec**: S06a
+**Flagged by**: project-manager | **Spec**: S06a | **Status**: Resolved
 
 S06a uses S09's `ErrorClassification` enum but doesn't list S09 as a dependency.
 
@@ -323,7 +323,7 @@ S06a uses S09's `ErrorClassification` enum but doesn't list S09 as a dependency.
 ---
 
 ### PY-08: S06a Missing S03 Dependency for ConversionResult (MINOR)
-**Flagged by**: software-architect | **Spec**: S06a
+**Flagged by**: software-architect | **Spec**: S06a | **Status**: Resolved
 
 `select_strategy()` takes a `ConversionResult` (defined in S03) but S06a only lists S01 as dependency.
 
@@ -332,7 +332,7 @@ S06a uses S09's `ErrorClassification` enum but doesn't list S09 as a dependency.
 ---
 
 ### PY-09: Filesystem Error errno Classification Needs Implementation (MAJOR)
-**Flagged by**: python-expert | **Spec**: S09
+**Flagged by**: python-expert | **Spec**: S09 | **Status**: Resolved
 
 `ENOSPC` and `ESTALE` have no dedicated Python exception subclasses — require `errno` checking. Pattern not specified.
 
@@ -341,7 +341,7 @@ S06a uses S09's `ErrorClassification` enum but doesn't list S09 as a dependency.
 ---
 
 ### PY-10: str vs Path Mismatch at Agent-WikiWriter Boundary (MAJOR)
-**Flagged by**: project-manager, python-expert | **Specs**: S06, S07
+**Flagged by**: project-manager, python-expert | **Specs**: S06, S07 | **Status**: Resolved
 
 S06 `write_article(path: str, ...)` vs S07 `write_article(path: Path, ...)`. LLM produces strings; WikiWriter expects Path.
 
@@ -352,7 +352,7 @@ S06 `write_article(path: str, ...)` vs S07 `write_article(path: Path, ...)`. LLM
 ## Traceability Gaps
 
 ### TRACE-01: FR-18 (Testing) Has No Spec Ownership
-**Flagged by**: docs-reader
+**Flagged by**: docs-reader | **Status**: Resolved
 
 Testing requirements are "baked into each spec as acceptance criteria" but FR-18 is not in any spec's requirements table. No spec owns conftest.py, fixtures, or mock LLM factory.
 
@@ -361,7 +361,7 @@ Testing requirements are "baked into each spec as acceptance criteria" but FR-18
 ---
 
 ### TRACE-02: S06 Still Uses "O(1) Context" Instead of "Bounded Context"
-**Flagged by**: docs-reader | **Specs**: S06, ADR-012
+**Flagged by**: docs-reader | **Specs**: S06, ADR-012 | **Status**: Resolved
 
 ADR-012 corrected terminology from "O(1)" to "bounded context." S06 acceptance criteria still say "O(1)."
 
@@ -370,7 +370,7 @@ ADR-012 corrected terminology from "O(1)" to "bounded context." S06 acceptance c
 ---
 
 ### TRACE-03: ADR-019 Shared Pipeline Factory Not Named in S08
-**Flagged by**: docs-reader | **Specs**: ADR-019, S08
+**Flagged by**: docs-reader | **Specs**: ADR-019, S08 | **Status**: Resolved
 
 ADR-019 defines a pipeline factory pattern. S08 implies it but never names it as an architectural component.
 

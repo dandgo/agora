@@ -24,7 +24,7 @@ Implement `agora retract <file>` — traces provenance in SQLite, finds wiki art
 ## Acceptance Criteria
 
 - [ ] Look up content hash and provenance in SQLite
-- [ ] Find wiki articles referencing the file in `sources` frontmatter
+- [ ] Find wiki articles referencing the file via filesystem scan of all articles' YAML frontmatter `sources` fields (ADR-016: YAML frontmatter is authoritative for article-level provenance, not SQLite)
 - [ ] **Single-source articles**: demote to `stub`, add `[retracted source]` notice
 - [ ] **Multi-source articles**: rewrite excluding retracted source (via agent)
 - [ ] Update `_index.md` and backlinks

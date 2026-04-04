@@ -22,7 +22,7 @@ LLM communication, context window management, and document chunking are handled 
 
 ## Design References
 
-- **ReAct Agent**: `docs/requirements.md` — ReAct Agent section (observe/think/act/reflect loop, O(1) context)
+- **ReAct Agent**: `docs/requirements.md` — ReAct Agent section (observe/think/act/reflect loop, Bounded context)
 - **Conflict Resolution**: `docs/requirements.md` — Conflict Resolution section
 - **Security**: `docs/requirements.md` — Security section (prompt injection defense)
 
@@ -44,7 +44,9 @@ The agent operates through a fixed set of tools. Each tool has a typed signature
 
 **Write semantics:** The `write_article` and `update_index` tools perform **immediate writes** via S07's `WikiWriter` during the agent loop — they are not batched. This allows the agent's reflect step to verify that writes succeeded and that wikilinks resolve correctly. S08's pipeline diagram shows S07 writes as interleaved with S06 execution, not as a separate sequential step.
 
-**Path validation:** The `write_article` tool validates the `path` parameter before writing:
+**Type conversion boundary:** The LLM produces string paths in tool call arguments. The tool execution layer converts `str → Path` before passing to S07's `WikiWriter` (which accepts `Path`). This conversion happens in the tool dispatch layer, not in the agent loop or WikiWriter.
+
+**Path validation:** The `write_article` tool validates the `path` parameter before writing (after str→Path conversion):
 1. Path must be relative (no leading `/`)
 2. Path must start with `wiki/concepts/` or `wiki/sources/`
 3. Path must not contain `..` components
@@ -106,9 +108,10 @@ class AgentResult:
 The ReAct loop terminates when any of these conditions is met:
 
 1. **Agent calls `finish`** — normal completion. The agent has processed the input, written articles, and produced an `AgentResult`.
-2. **Max iterations reached** — hard limit of **10 iterations per file** (configurable via `processing.max_agent_iterations`). On limit hit: save any partial progress, log a warning, and return whatever `AgentResult` has been accumulated. The file is marked `done` (not `failed`) if at least one article was written, otherwise `failed`.
+2. **Max iterations reached** — hard limit of **10 iterations per file** (configurable via `processing.max_agent_iterations`). On limit hit: run cleanup — call `update_index` for any articles written but not yet indexed (prevents orphan articles). Save partial progress, log a warning, and return whatever `AgentResult` has been accumulated. The file is marked `done` (not `failed`) if at least one article was written, otherwise `failed`.
 3. **Token budget exceeded** — the per-file token budget (S10) is checked before each iteration. If exceeded: call `finish` with partial results.
 4. **Fatal tool error** — `write_article` or `update_index` failure escalates to S09 error handler. The loop terminates and the file is marked `failed`.
+5. **Context window exceeded** — If S06a raises `ContextWindowExceededError` during an LLM call, S06 catches it and raises `ReChunkRequired(current_chunk_size)`. S08 catches `ReChunkRequired`, re-invokes S06a's chunking engine with `chunk_size / 2`, and re-runs the agent on the smaller chunks. Maximum re-chunk depth: 2 (defined in S06a). If depth 2 still fails, the file is classified as a permanent error.
 
 ### Reflection Step
 
@@ -128,7 +131,7 @@ The ReAct loop accumulates tool calls and results across iterations. Without man
 **Strategy: Sliding window with compressed observations**
 
 1. **System prompt + current user message**: Always retained in full.
-2. **Tool call history**: The last 3 iterations are retained verbatim. Earlier iterations are compressed to a single-line summary: `"[Turn N] Called {tool}({args_summary}) → {result_summary}"`.
+2. **Tool call history**: The last 3 iterations are retained verbatim. Earlier iterations are compressed **deterministically** (no LLM call) to a single-line summary: `"[Turn N] Called {tool_name}({args_truncated_50_tokens}) → {result_truncated_50_tokens}"`. Args and results are truncated to 50 tokens each via `litellm.token_counter()` slicing.
 3. **Token cap**: Before each iteration, measure total conversation tokens via `litellm.token_counter()`. If total exceeds `available_tokens` (from S06a budget), compress the oldest uncompressed iteration. If still over budget after compressing all iterations, truncate `read_article` results to their first 500 tokens.
 4. **Index context**: `_index.md` and `_categories.md` content loaded at iteration 1 is retained throughout (not re-loaded).
 
@@ -140,7 +143,7 @@ When the agent extracts a concept from raw content, it determines whether to cre
 
 1. **Exact slug match**: slugify the concept title (`kebab-case`, lowercase, strip punctuation) and check if `wiki/concepts/<slug>.md` or `wiki/sources/<slug>.md` exists on disk.
 2. **Index title search**: search `_index.md` for the concept title (case-insensitive substring match).
-3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)`. Results are ranked by FTS5 BM25 score (more negative = better match). The top result is considered a match if its rank is below the **match threshold** (configurable, default rank `< -1.0`). Scores between -1.0 and -0.5 trigger LLM confirmation (step 4).
+3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)`. **Bootstrap note**: During first-file processing, FTS is empty — `search_wiki` returns no results. In this case, fall back to a directory scan of `wiki/concepts/` and `wiki/sources/` for title matching (step 2 covers this). This is a known limitation that resolves itself after the first file is processed. Results are ranked by FTS5 BM25 score (more negative = better match). The top result is considered a match if its rank is below the **match threshold** (configurable, default rank `< -1.0`). Scores between -1.0 and -0.5 trigger LLM confirmation (step 4).
 4. **LLM confirmation**: if FTS returns a close match (rank between -1.0 and -0.5), ask the LLM: "Is concept X the same as existing article Y?" This costs one extra LLM call but prevents duplicate articles.
 5. **Create new**: if no match found at any step, create a new article.
 
@@ -190,7 +193,7 @@ Raw content is always placed in the **user message** with delimiters, never in t
 ## Acceptance Criteria
 
 - [ ] ReAct loop: observe (detect file) → think (classify, extract concepts) → act (create/update articles) → reflect (verify)
-- [ ] O(1) context: loads `_index.md` + `_categories.md` at startup, reads only related articles per file
+- [ ] Bounded context: loads `_index.md` + `_categories.md` at startup, reads only related articles per file
 - [ ] Concept merging: consults `_index.md` before creating new articles to detect existing matches
 - [ ] Conflict resolution: canonical authority, provenance tracking, conflict markers (never silently resolved)
 - [ ] Prompt injection defense: raw content placed in user message with delimiters, never in system prompt
@@ -201,7 +204,11 @@ Raw content is always placed in the **user message** with delimiters, never in t
 - [ ] **Article matching**: 4-step algorithm (slug match → index search → FTS fuzzy → LLM confirmation) before creating new articles; match threshold configurable (default rank < -1.0; ambiguous range -1.0 to -0.5 triggers LLM confirmation)
 - [ ] **Filename generation**: `kebab-case` slug of title; concepts in `wiki/concepts/`, sources in `wiki/sources/`; numeric suffix for collisions
 - [ ] **Prompt structure**: fixed system prompt, user message template with `<input_content>` delimiters, tool-call-only output (no free-text)
-- [ ] **Output parsing**: agent uses LLM tool/function calling (via S06a `LLMClient`); malformed tool calls trigger a retry with error feedback; 2 consecutive parse failures → file marked `failed`
+- [ ] **Output parsing failure modes** (with native tool calling via ADR-018):
+  - *No tool calls returned*: LLM responded with text only — feed error "You must use a tool call, not free text" back as next message. Counts toward 2-failure limit.
+  - *Unknown tool name*: `function_name` not in registry — feed error "Unknown tool: {name}. Available: {list}" back. Does NOT count toward failure limit (recoverable).
+  - *Invalid arguments*: Tool handler raises `TypeError`/`ValueError` — feed error details back. Does NOT count toward failure limit (recoverable).
+  - 2 consecutive "no tool calls" failures → file marked `failed`.
 - [ ] All LLM calls go through S06a `LLMClient` — no direct `litellm` imports in agent code
 - [ ] Tests: integration tests with mock `LLMClient` returning canned tool call responses
 - [ ] Tests: article matching algorithm tested with exact, fuzzy, and no-match scenarios
@@ -209,6 +216,6 @@ Raw content is always placed in the **user message** with delimiters, never in t
 
 ## NFRs Applied
 
-- **NFR-03** — O(1) context per operation relative to wiki size
+- **NFR-03** — Bounded context per operation relative to wiki size
 - **NFR-04** — LLM is sole author
 - **NFR-12** — Prompt injection defense (raw content in user message with delimiters, never system prompt)

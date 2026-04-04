@@ -171,7 +171,7 @@ S20 defines optional `.meta.yaml` sidecar files that provide hints to the agent.
 3. If the YAML is malformed, log a warning and continue without sidecar data.
 4. If not found, `ConversionResult.metadata` contains only converter-extracted info.
 
-This hook is the integration point for S20. The sidecar schema and field semantics are defined in S20; S03 only handles loading and merging into `metadata`.
+This hook is the integration point for S20. **Validation boundary:** S03 performs raw YAML parse + merge only (no schema validation of sidecar field values). S20 defines the schema; the agent (S06) validates field values during ingestion. S03 never rejects a file due to sidecar content.
 
 ## Acceptance Criteria
 

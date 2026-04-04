@@ -46,26 +46,37 @@ Implement the SQLite database at `.agora/state.db` with the `files`, `metrics`, 
 All database connections are created through a single factory function that applies pragmas atomically:
 
 ```python
-def get_connection(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
+@contextlib.contextmanager
+def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.Connection]:
     """Create a database connection with all pragmas applied.
+    
+    Context manager that guarantees conn.close() on exit.
+    Sets autocommit=False explicitly for Python 3.12+ compatibility.
     
     Args:
         path: Path to the SQLite database file.
-        read_only: If True, open in read-only mode (for CLI commands).
+        read_only: If True, open with PRAGMA query_only (FTS5-safe).
     
-    Returns:
+    Yields:
         Connection with WAL, synchronous, busy_timeout, foreign_keys,
         temp_store pragmas applied and row_factory set to sqlite3.Row.
     """
-    uri = f"file:{path}{'?mode=ro' if read_only else ''}"
-    conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.execute("PRAGMA temp_store=MEMORY")
-    return conn
+    if read_only:
+        uri = f"file:{path}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, check_same_thread=False, autocommit=False)
+        conn.execute("PRAGMA query_only=ON")
+    else:
+        conn = sqlite3.connect(str(path), check_same_thread=False, autocommit=False)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA temp_store=MEMORY")
+        yield conn
+    finally:
+        conn.close()
 ```
 
 **All call sites** (daemon startup, CLI commands, tests) must use `get_connection()` — never raw `sqlite3.connect()`. This prevents pragma divergence across the codebase.
@@ -92,6 +103,7 @@ CREATE TABLE IF NOT EXISTS files (
     status TEXT NOT NULL DEFAULT 'pending',  -- 'pending', 'processing', 'done', 'failed'
     error TEXT,
     retries INTEGER DEFAULT 0,
+    retry_after TEXT,              -- nullable, ISO 8601 timestamp for retry scheduling (S08, S09)
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -171,7 +183,7 @@ File processing follows this state machine:
 - `pending` → `processing`: Daemon locks the file and begins processing
 - `processing` → `done`: File was fully processed. One or more articles written, FTS updated, metrics recorded.
 - `processing` → `failed`: Permanent or final error. Error reason stored in `error` field. File does not auto-retry.
-- `failed` (no transition): Stays failed unless manually reset
+- `failed` → `pending`: Transient failures are re-queued during catch-up scan (S08). Files moved to `_failed/` are not re-queued.
 - `done` → `pending`: File content has changed (SHA-256 hash mismatch detected during catch-up scan or watch-mode). This is not a "reverse" transition — it represents new content arriving at the same path. The file is re-queued for processing.
 
 **State visibility:**
@@ -249,7 +261,7 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] **Pragmas applied before schema creation**: All initialization pragmas set atomically before DDL (temp table test ensures order)
 - [ ] **Connection factory**: `get_connection(path, read_only)` function applies all pragmas and sets `row_factory = sqlite3.Row`. All call sites use this factory — no direct `sqlite3.connect()`.
 - [ ] **Schema version checked on every connection**: CLI commands verify schema version on open; daemon checks once at startup
-- [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `created_at`, `updated_at`
+- [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `retry_after` (nullable ISO 8601), `created_at`, `updated_at`
 - [ ] `metrics` table: `id`, `file_id` (FK), `tokens_input`, `tokens_output`, `estimated_cost_usd`, `processing_time_ms`, `articles_created`, `articles_updated`, `timestamp`
 - [ ] `budgets` table: `id`, `scope`, `window_start`, `tokens_used`, `cost_usd` (UNIQUE on scope + window_start)
 - [ ] `search_fts` FTS5 virtual table: `article_path` (UNINDEXED), `title`, `tags`, `categories`, `body` (tokenizer: `porter unicode61`)

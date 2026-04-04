@@ -10,6 +10,7 @@ Establish the foundational project structure: layered configuration system (CLI 
 |----|------------|----------|
 | FR-14 | Layered config: `~/.agora/settings.json` + project-level | Must |
 | FR-15 | `agora init` scaffolds directory structure and default config | Must |
+| FR-18 | Test infrastructure: conftest.py, fixtures, mock LLM factory, coverage targets | Must |
 
 ## Depends On
 
@@ -55,13 +56,18 @@ Configuration is stored as JSON at two levels:
     }
   },
   "wiki": {
-    "path": "wiki"
+    "path": "wiki",
+    "language": "en"
   },
   "raw": {
-    "path": "raw"
+    "path": "raw",
+    "watch": true
+  },
+  "chunking": {
+    "context_reserve_pct": 40
   },
   "categories": {
-    "seed": ["Concepts", "Sources", "People"]
+    "seed": []
   }
 }
 ```
@@ -108,12 +114,15 @@ Example:
 
 **Missing files are silently skipped** — if `~/.agora/settings.json` doesn't exist, no error; use user defaults.
 
+**JSON-to-dataclass deserialization**: Use `dacite.from_dict(AgoraConfig, merged_dict, config=dacite.Config(cast=[Path]))` to convert the merged JSON dict into the typed `AgoraConfig` hierarchy. The `cast=[Path]` config handles automatic `str → Path` coercion for all `Path`-typed fields.
+
 ### Typed Config Model
 
 Configuration is loaded into a typed dataclass hierarchy (not raw dicts):
 
 ```python
 from dataclasses import dataclass, field
+from pathlib import Path
 
 @dataclass
 class LLMConfig:
@@ -139,15 +148,15 @@ class ProcessingConfig:
 class BudgetConfig:
     per_file_max_tokens: int = 100_000
     daily_max_tokens: int = 1_000_000
-    daily_max_usd: float = 10.0
+    daily_max_usd: float = 5.0
     session_max_tokens: int = 500_000
-    session_max_usd: float = 5.0
+    session_max_usd: float = 20.0
     alert_threshold_pct: float = 80.0
 
 @dataclass
 class DaemonConfig:
-    pid_file: str = ".agora/daemon.pid"
-    log_path: str = ".agora/daemon.log"
+    pid_file: Path = Path(".agora/daemon.pid")
+    log_path: Path = Path(".agora/daemon.log")
 
 @dataclass
 class LockConfig:
@@ -156,13 +165,27 @@ class LockConfig:
 @dataclass
 class LoggingConfig:
     level: str = "INFO"
-    max_bytes: int = 10_485_760  # 10 MB
-    backup_count: int = 5
-    log_file: str = ".agora/agora.log"
+    max_size_mb: int = 50
+    rotation_count: int = 3
+    log_file: Path = Path("~/.agora/agora.log")
 
 @dataclass
 class ArchiveConfig:
-    stale_days: int = 90
+    stale_days: int = 180
+
+@dataclass
+class WikiConfig:
+    path: Path = Path("wiki")
+    language: str = "en"
+
+@dataclass
+class RawConfig:
+    path: Path = Path("raw")
+    watch: bool = True
+
+@dataclass
+class ChunkingConfig:
+    context_reserve_pct: int = 40
 
 @dataclass(slots=True)
 class AgoraConfig:
@@ -174,9 +197,10 @@ class AgoraConfig:
     lock: LockConfig = field(default_factory=LockConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     archive: ArchiveConfig = field(default_factory=ArchiveConfig)
-    wiki_path: str = "wiki"
-    raw_path: str = "raw"
-    categories_seed: list[str] = field(default_factory=lambda: ["Concepts", "Sources", "People"])
+    wiki: WikiConfig = field(default_factory=WikiConfig)
+    raw: RawConfig = field(default_factory=RawConfig)
+    chunking: ChunkingConfig = field(default_factory=ChunkingConfig)
+    categories_seed: list[str] = field(default_factory=list)
 ```
 
 **Why dataclasses over pydantic:** No additional dependency. Dataclasses provide type safety and IDE autocomplete. Validation is explicit (a `validate()` method) rather than implicit (pydantic's `__init__`). If pydantic is already a dependency for other reasons, it can replace this.
@@ -203,10 +227,10 @@ dependencies = [
     "python-docx>=1.0,<2",
     "nbformat>=5.9,<6",
     "click>=8.1,<9",
-    "python-daemon>=3.0,<4; sys_platform != 'win32'",
     "filelock>=3.13,<4",
     "charset-normalizer>=3.3,<4",
     "pyyaml>=6.0,<7",
+    "dacite>=1.8,<2",
 ]
 
 [project.optional-dependencies]
@@ -228,7 +252,6 @@ agora = "agora.cli:main"
 - `nbformat>=5.9` (not `nbconvert` — lighter, avoids Jupyter dependency tree)
 - `csv` and `json` are stdlib (no version pin needed)
 - `click>=8.1` for CLI framework (see below)
-- `python-daemon>=3.0` for daemonization (S08)
 - `filelock>=3.13` for cross-platform file locking (S04)
 
 ### CLI Framework
