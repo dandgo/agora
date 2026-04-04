@@ -15,6 +15,7 @@ config.py     — AgoraConfig dataclass tree, layered loading (CLI > project > u
 errors.py     — all shared exception types (AgoraError, TransientError, PermanentError, BudgetExhaustedError, ConfigError, DaemonError, ReChunkRequired)
 state.py      — SQLite data access layer: connection factory, schema, state machine, SHA-256 dedup, FTS5 query helper
 util.py       — atomic_write() (fsync + os.replace)
+converters/   — format conversion layer: normalizes raw files to markdown (see converters/CLAUDE.md)
 ```
 
 ## Key Conventions
