@@ -15,9 +15,21 @@ class TestHelpOutput:
         runner = CliRunner()
         result = runner.invoke(cli, ["--help"])
         expected = [
-            "init", "start", "stop", "status", "process", "search",
-            "lint", "archive", "retract", "ask", "stats", "dry-run",
-            "logs", "config", "budget",
+            "init",
+            "start",
+            "stop",
+            "status",
+            "process",
+            "search",
+            "lint",
+            "archive",
+            "retract",
+            "ask",
+            "stats",
+            "dry-run",
+            "logs",
+            "config",
+            "budget",
         ]
         for cmd in expected:
             assert cmd in result.output, f"Missing subcommand: {cmd}"

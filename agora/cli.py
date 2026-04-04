@@ -34,6 +34,7 @@ def cli(ctx: click.Context, json_output: bool, quiet: bool, verbose: bool) -> No
 # agora init
 # ---------------------------------------------------------------------------
 
+
 @cli.command()
 @click.pass_context
 def init(ctx: click.Context) -> None:
@@ -92,6 +93,7 @@ def init(ctx: click.Context) -> None:
 # ---------------------------------------------------------------------------
 # Stub subcommands
 # ---------------------------------------------------------------------------
+
 
 def _not_implemented() -> None:
     raise click.ClickException("Not yet implemented")
@@ -181,6 +183,7 @@ def logs() -> None:
 # config group
 # ---------------------------------------------------------------------------
 
+
 @cli.group(invoke_without_command=True)
 @click.pass_context
 def config(ctx: click.Context) -> None:
@@ -201,6 +204,7 @@ def config_set(key: str, value: str) -> None:
 # budget group
 # ---------------------------------------------------------------------------
 
+
 @cli.group()
 def budget() -> None:
     """Manage token and cost budgets."""
@@ -215,6 +219,7 @@ def reset() -> None:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     """CLI entry point with error-to-exit-code mapping."""

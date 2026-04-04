@@ -43,7 +43,5 @@ def state_db() -> sqlite3.Connection:
     """Provide an in-memory SQLite database (schema stubbed for S02)."""
     conn = sqlite3.connect(":memory:")
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)"
-    )
+    conn.execute("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)")
     return conn

@@ -125,9 +125,7 @@ class AgoraConfig:
 
     def validate(self) -> None:
         if self.llm.model in self.llm.fallback_models:
-            raise ConfigError(
-                "Primary model must not appear in fallback_models"
-            )
+            raise ConfigError("Primary model must not appear in fallback_models")
 
 
 # ---------------------------------------------------------------------------

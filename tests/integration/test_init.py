@@ -26,9 +26,18 @@ class TestInitCreatesStructure:
             assert settings.exists()
             data = json.loads(settings.read_text())
             expected_keys = {
-                "processing", "llm", "tasks", "budgets", "daemon",
-                "lock", "logging", "archive", "wiki", "raw",
-                "chunking", "categories",
+                "processing",
+                "llm",
+                "tasks",
+                "budgets",
+                "daemon",
+                "lock",
+                "logging",
+                "archive",
+                "wiki",
+                "raw",
+                "chunking",
+                "categories",
             }
             assert set(data.keys()) == expected_keys
 

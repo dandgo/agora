@@ -201,12 +201,16 @@ class TestValidation:
 
     def test_fallback_contains_primary_raises(self, tmp_path: Path) -> None:
         proj = tmp_path / "p.json"
-        proj.write_text(json.dumps({
-            "llm": {
-                "model": "claude-opus-4-6",
-                "fallback_models": ["claude-opus-4-6", "gpt-4"],
-            }
-        }))
+        proj.write_text(
+            json.dumps(
+                {
+                    "llm": {
+                        "model": "claude-opus-4-6",
+                        "fallback_models": ["claude-opus-4-6", "gpt-4"],
+                    }
+                }
+            )
+        )
         with pytest.raises(ConfigError, match="fallback_models"):
             load_config(
                 project_path=proj,
