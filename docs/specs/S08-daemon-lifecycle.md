@@ -306,10 +306,16 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 - [ ] Tests: integration tests for graceful shutdown (verify current file completes, PID file removed)
 - [ ] Tests: integration tests for watchdog enqueue under concurrent file operations (verify no duplicates)
 - [ ] Tests: integration test of race condition prevention (create file during catch-up scan, verify it's processed)
-- [ ] **`agora process <file>` command**: Process a specific file without the daemon. Acquires write lock (S04), respects token budgets (S10), runs the full pipeline (S03 → S06a → S06 → S07), updates SQLite state, releases lock. Does NOT require the daemon to be running.
-- [ ] **`agora process --all` command**: Process all pending files in `raw/`. Same as above but iterates over all unprocessed files. Sequential FIFO by mtime.
+- [ ] **`agora process <file>` command**: Process a specific file without the daemon. Uses the shared `PipelineFactory` (ADR-019) to wire together S03 → S06a → S06 → S07. Acquires write lock per wiki write operation (S04), respects token budgets (S10), updates SQLite state. Does NOT require the daemon to be running.
+- [ ] **`agora process` mutual exclusion**: `agora process` refuses to run while the daemon is active (checks `.agora/daemon.pid` and verifies PID is alive). This prevents interleaved wiki writes between `agora process` and the daemon through S08's narrow per-write lock scope. If daemon is running, exit with code 4 and message: "Daemon is running (PID {pid}). Stop it first or let it process the file."
+- [ ] **`agora process <file>` argument validation**: File must exist under `raw/`, must pass S03 allowlist, path normalized to relative.
+- [ ] **`agora process --all` command**: Process all pending files in `raw/`. Same pipeline as single-file but iterates over all unprocessed files. Sequential FIFO by mtime. Also refuses to run while daemon is active.
+- [ ] **`agora process` output format**: Logs processing progress to stderr, final summary (articles created/updated, tokens used, cost) to stdout. Supports `--json` for machine-readable output.
 - [ ] Tests: integration test of complete pipeline (file detection → write wiki) with mock agents
 
 ## NFRs Applied
 
 - **NFR-09** — Atomic writes during daemon file operations
+- Per **ADR-003** — synchronous daemon with watchdog thread
+- Per **ADR-004** — pipeline orchestration in daemon
+- Per **ADR-019** — shared pipeline factory for `agora process` and daemon

@@ -14,6 +14,7 @@ Implement optional `.meta.yaml` sidecar files for raw inputs. These provide hint
 
 - **S06** — agent consumes sidecar data during ingestion
 - **S03** — format conversion pipeline (sidecar loaded alongside raw file)
+- **S08** — daemon lifecycle (S20's `priority` field requires S08's queue to sort by priority)
 
 ## Design References
 
@@ -30,6 +31,7 @@ Implement optional `.meta.yaml` sidecar files for raw inputs. These provide hint
 - [ ] `priority` influences processing order (high before normal before low). S08's processing queue sorts by priority first, then FIFO by mtime within the same priority level. Default priority is `normal` when no sidecar is present.
 - [ ] `relates_to` hints used by agent for wikilink discovery
 - [ ] Invalid YAML logged as warning, processing continues without sidecar
+- [ ] **S08 queue modification**: When S20 is integrated, S08's processing queue sorts by `priority` (high > normal > low) first, then FIFO by mtime within the same priority level. This requires adding priority-aware sorting to S08's `DebouncedQueue.drain_ready()` output.
 - [ ] Tests: unit tests for YAML parsing, integration test for sidecar → article flow
 
 ## NFRs Applied

@@ -33,6 +33,7 @@ All converters implement a common interface:
 from pathlib import Path
 from typing import Protocol
 
+@dataclass(slots=True)
 class ConversionResult:
     """Output of a format converter."""
     content: str          # markdown text
@@ -64,22 +65,24 @@ The `Converter` protocol's `convert(path)` method signature is unchanged — dep
 A registry maps file extensions to converter instances. The registry is the single lookup point used by the ingest pipeline (S08) to resolve which converter handles a given file.
 
 ```python
+# Registry maps extensions to converter INSTANCES (not classes).
+# Converters requiring dependencies receive them at construction time.
 CONVERTER_REGISTRY: dict[str, Converter] = {
     # Tier 1 — Native
-    ".md": MarkdownConverter,
-    ".txt": PlainTextConverter,
-    ".html": HTMLConverter,
+    ".md": MarkdownConverter(),
+    ".txt": PlainTextConverter(),
+    ".html": HTMLConverter(),
     # Tier 2 — Conversion
-    ".pdf": PDFConverter,
-    ".docx": DocxConverter,
-    ".csv": CSVConverter,
-    ".json": JSONConverter,
-    ".ipynb": NotebookConverter,
-    # Tier 3 — Vision
-    ".png": VisionConverter,
-    ".jpg": VisionConverter,
-    ".jpeg": VisionConverter,
-    ".svg": VisionConverter,
+    ".pdf": PDFConverter(),
+    ".docx": DocxConverter(),
+    ".csv": CSVConverter(),
+    ".json": JSONConverter(),
+    ".ipynb": NotebookConverter(),
+    # Tier 3 — Vision (initialized with LLMClient at pipeline startup)
+    ".png": VisionConverter(llm_client=llm_client),
+    ".jpg": VisionConverter(llm_client=llm_client),
+    ".jpeg": VisionConverter(llm_client=llm_client),
+    ".svg": VisionConverter(llm_client=llm_client),
 }
 ```
 
@@ -152,7 +155,7 @@ The allowlist is not user-configurable in v1. Extending it requires adding a con
 | File too large (> configurable `max_file_size_mb`, default 50MB) | Reject before reading. Status `failed`, error `"exceeds size limit"`. |
 | Password-protected PDF | `pypdf` raises `PdfReadError`. Treat as permanent failure. |
 | Vision LLM failure | Follows S09 retry logic (transient = retry with backoff; permanent = fail). |
-| Encoding detection failure | Attempt UTF-8, then fall back to `chardet` detection (for `.txt`, `.html`, `.csv`). If undecodable, set status `failed`. |
+| Encoding detection failure | Attempt UTF-8, then fall back to `charset-normalizer` detection via `from charset_normalizer import from_bytes` (for `.txt`, `.html`, `.csv`). If undecodable, set status `failed`. |
 
 ### Output Contract
 
@@ -188,7 +191,7 @@ This hook is the integration point for S20. **Validation boundary:** S03 perform
 - [ ] File size limit enforced (configurable `max_file_size_mb`, default 50MB)
 - [ ] Rejected files logged at `WARNING` and recorded as `failed` in SQLite
 - [ ] Corrupt/unreadable files caught per-library and recorded as permanent failures
-- [ ] Encoding detection: UTF-8 first, `chardet` fallback for text-based formats
+- [ ] Encoding detection: UTF-8 first, `charset-normalizer` fallback (`from charset_normalizer import from_bytes`) for text-based formats
 - [ ] CSV conversion uses `csv` stdlib (not `pandas`)
 - [ ] Notebook conversion uses `nbformat` (not `nbconvert`)
 - [ ] All path manipulation uses `pathlib.Path`
@@ -202,3 +205,5 @@ This hook is the integration point for S20. **Validation boundary:** S03 perform
 - **NFR-12** — Input sanitization: file-type allowlist and executable rejection enforced here
 - **NFR-09** — Atomic writes: not directly applicable (conversion is read-only), but `ConversionResult` is immutable
 - **NFR-07** — Single-user only (no concurrent conversion concerns in v1)
+- Per **ADR-010** — click CLI framework (converter selection via CLI)
+- Per **ADR-012** — bounded context per operation (conversion output fed to agent)

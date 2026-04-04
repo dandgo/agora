@@ -13,7 +13,7 @@ Implement `agora search <query>` — a deterministic, no-LLM search over wiki co
 ## Depends On
 
 - **S02** — SQLite `search_fts` virtual table
-- **S07** — wiki structure (articles must exist to index)
+- **S07** — wiki structure (articles must exist to index); `--reindex` reuses S07's `update_fts()` function for each article
 
 ## Design References
 

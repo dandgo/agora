@@ -16,7 +16,7 @@ Extracted from S06 to reduce scope and enable independent testing of LLM integra
 
 - **S01** — config for LLM provider, model, API key, context window override
 - **S03** — `ConversionResult` type used by `select_strategy()`
-- **S09** — `ErrorClassification` enum for transient/permanent error taxonomy
+- **S01** — `agora.errors` module provides `ErrorClassification` enum and exception hierarchy (`AgoraError`, `TransientError`, `PermanentError`)
 
 ## Design References
 
@@ -42,7 +42,8 @@ class LLMClient:
         temperature: float = 0.0,
         task: str | None = None,  # For task-specific model overrides
     ) -> LLMResponse:
-        """Raises: TransientError, PermanentError (from S09 hierarchy).
+        """Passes config.llm.timeout_seconds to litellm.completion(timeout=...).
+        Raises: TransientError, PermanentError (from agora.errors).
         All litellm exceptions are caught and wrapped — callers never see
         raw litellm types."""
         ...
@@ -119,7 +120,7 @@ class LLMResponse:
 | `ContextWindowExceededError` | Permanent | Re-chunk and retry (see chunking) |
 | All other exceptions | Permanent | Fail immediately, log full traceback |
 
-**Error taxonomy:** The transient/permanent classification above uses a shared `ErrorClassification` enum defined in the error handling module (S09). S06a classifies and tags `litellm` exceptions; S09 provides the retry logic and dead-letter handling. See H-09 resolution in the experts review for the dependency structure.
+**Error taxonomy:** The transient/permanent classification above uses a shared `ErrorClassification` enum defined in `agora.errors` (built as part of S01, Phase 0). S06a classifies and tags `litellm` exceptions; S09 provides the retry logic and dead-letter handling. This avoids a circular dependency between S06a and S09.
 
 ### Chunking Engine
 
@@ -183,6 +184,7 @@ All token counting uses `litellm.token_counter(model, text)` for accuracy per mo
 - [ ] Context window resolution: `litellm.get_model_info()` → `context_window_override` → 8,192 fallback
 - [ ] Vision support via `complete_vision()` using `llm.vision_model` config with fallback to `llm.model`
 - [ ] Cost estimation: `litellm.completion_cost()` post-call; input-only estimate pre-call; local models return $0
+- [ ] **LLM call timeout**: `config.llm.timeout_seconds` (default: 120) passed to `litellm.completion(timeout=...)`. Prevents permanent hangs when a provider is unresponsive.
 - [ ] Error classification: all `litellm` exceptions mapped to transient/permanent per the table above
 - [ ] `ContextWindowExceededError` triggers re-chunking (not immediate failure)
 - [ ] Token budget components computed with concrete values: system_prompt measured, index_overhead capped at 2,000 tokens, output_reserve = 25% of context window
@@ -204,3 +206,5 @@ All token counting uses `litellm.token_counter(model, text)` for accuracy per mo
 
 - **NFR-11** — Context window fallback chain
 - **NFR-13** — Token budget guardrails (budget components defined here, enforcement in S10)
+- Per **ADR-001** — LLM client split from agent
+- Per **ADR-009** — model fallback strategy

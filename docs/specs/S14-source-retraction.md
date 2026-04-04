@@ -26,7 +26,7 @@ Implement `agora retract <file>` — traces provenance in SQLite, finds wiki art
 - [ ] Look up content hash and provenance in SQLite
 - [ ] Find wiki articles referencing the file via filesystem scan of all articles' YAML frontmatter `sources` fields (ADR-016: YAML frontmatter is authoritative for article-level provenance, not SQLite)
 - [ ] **Single-source articles**: demote to `stub`, add `[retracted source]` notice
-- [ ] **Multi-source articles**: rewrite excluding retracted source (via agent)
+- [ ] **Multi-source articles**: rewrite excluding retracted source (via agent using a retraction-rewrite prompt template). The retraction-rewrite prompt provides the agent with: the existing article content, the source being retracted, and instructions to rewrite the article using only the remaining sources. This prompt template is defined in S14 (not S06's standard ingestion prompt).
 - [ ] Update `_index.md` and backlinks
 - [ ] Move raw file to `raw/_retracted/`
 - [ ] `raw/_retracted/` auto-created if needed

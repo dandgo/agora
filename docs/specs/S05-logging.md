@@ -22,7 +22,7 @@ Set up structured file-based logging with rotation. All components log through a
 ## Acceptance Criteria
 
 - [ ] Structured log output with timestamp, level, component, and message
-- [ ] File-based logging to path from config (default: `~/.agora/agora.log`)
+- [ ] File-based logging to path from config (default: `~/.agora/agora.log`). **Note**: This is the structured application log. S08's `daemon.log` (`.agora/daemon.log`) is a separate stdout/stderr redirect for the daemonized process. Ideally the daemon's structured log output goes to `agora.log` via the logging framework, while `daemon.log` captures only unhandled stderr output.
 - [ ] Log rotation: `logging.handlers.RotatingFileHandler` from stdlib with max size (`max_size_mb`, default: 50) and rotation count (`rotation_count`, default: 3)
 - [ ] Configurable log level (default: `info`)
 - [ ] `--foreground` mode logs to both file and stdout

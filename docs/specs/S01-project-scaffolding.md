@@ -25,6 +25,46 @@ None — this is the root of the dependency graph.
 
 ## Architecture
 
+### Shared Error Types (`agora.errors`)
+
+S01 provides the `agora.errors` module containing the base exception hierarchy and error classification enum used across all specs. This eliminates circular dependencies (e.g., S06a needing S09 types):
+
+```python
+# agora/errors.py — built as part of S01 (Phase 0)
+from enum import Enum
+
+class ErrorClassification(Enum):
+    TRANSIENT = "transient"
+    PERMANENT = "permanent"
+    BUDGET = "budget"
+
+class AgoraError(Exception):
+    """Base exception for all Agora errors."""
+
+class TransientError(AgoraError):
+    """Retriable error (network, rate limit, server unavailable)."""
+
+class PermanentError(AgoraError):
+    """Non-retriable error (auth, bad request, corrupt file)."""
+
+class BudgetExhaustedError(AgoraError):
+    """Token or cost budget exceeded. Daemon pauses, does not fail."""
+
+class ConfigError(AgoraError):
+    """Invalid or missing configuration."""
+
+class DaemonError(AgoraError):
+    """Daemon lifecycle error (already running, not running, failed to start)."""
+
+class ReChunkRequired(AgoraError):
+    """Raised when content exceeds context window and needs re-chunking."""
+    def __init__(self, current_chunk_size: int):
+        self.current_chunk_size = current_chunk_size
+        super().__init__(f"Re-chunk required (current size: {current_chunk_size})")
+```
+
+These types have no dependencies on any other Agora module and are importable from Phase 0 onward.
+
 ### Configuration Structure
 
 Configuration is stored as JSON at two levels:
@@ -43,7 +83,7 @@ Configuration is stored as JSON at two levels:
   "llm": {
     "model": "claude-opus-4-6",
     "vision_model": null,
-    "fallback_models": ["claude-opus-4-6", "claude-sonnet-4-6"],
+    "fallback_models": ["claude-sonnet-4-6"],
     "context_window_override": null,
     "temperature": 0.0
   },
@@ -78,7 +118,7 @@ Configuration is stored as JSON at two levels:
 
 **Vision model** (`llm.vision_model`): Optional. For Tier 3 image conversion (S03). If not set, falls back to primary `llm.model`.
 
-**Fallback models** (`llm.fallback_models`): List of models to try if the primary fails. Order matters: first model is tried first. When a model fails with a permanent error (authentication, model not found), the next model in the list is tried. If all models fail, the file is marked as failed.
+**Fallback models** (`llm.fallback_models`): List of models to try if the primary fails. The primary model is always tried first and must NOT appear in this list (to avoid redundant retries). Order matters: first model in the list is tried first after the primary fails. When a model fails with a permanent error (authentication, model not found), the next model in the list is tried. If all models fail, the file is marked as failed.
 
 Example fallback strategy for cost optimization:
 ```json
@@ -116,6 +156,8 @@ Example:
 
 **JSON-to-dataclass deserialization**: Use `dacite.from_dict(AgoraConfig, merged_dict, config=dacite.Config(cast=[Path]))` to convert the merged JSON dict into the typed `AgoraConfig` hierarchy. The `cast=[Path]` config handles automatic `str → Path` coercion for all `Path`-typed fields.
 
+**Pre-processing for `tasks` field**: `dacite>=1.8` may not handle `dict[str, TaskConfig]` natively. Before calling `dacite.from_dict()`, pre-process the `tasks` key: `merged_dict["tasks"] = {k: TaskConfig(**v) for k, v in merged_dict.get("tasks", {}).items()}`. This ensures nested dicts-of-dataclasses deserialize correctly.
+
 ### Typed Config Model
 
 Configuration is loaded into a typed dataclass hierarchy (not raw dicts):
@@ -128,9 +170,10 @@ from pathlib import Path
 class LLMConfig:
     model: str = "claude-opus-4-6"
     vision_model: str | None = None
-    fallback_models: list[str] = field(default_factory=lambda: ["claude-opus-4-6", "claude-sonnet-4-6"])
+    fallback_models: list[str] = field(default_factory=lambda: ["claude-sonnet-4-6"])
     context_window_override: int | None = None
     temperature: float = 0.0
+    timeout_seconds: int = 120  # Per-call timeout for litellm.completion()
 
 @dataclass
 class TaskConfig:
@@ -143,6 +186,7 @@ class ProcessingConfig:
     max_retries: int = 3
     retry_backoff_base_seconds: float = 2.0
     health_check_interval_seconds: int = 60
+    max_qa_articles: int = 10  # Max articles read per Q&A query (S12)
 
 @dataclass
 class BudgetConfig:
@@ -187,6 +231,10 @@ class RawConfig:
 class ChunkingConfig:
     context_reserve_pct: int = 40
 
+@dataclass
+class CategoriesConfig:
+    seed: list[str] = field(default_factory=list)
+
 @dataclass(slots=True)
 class AgoraConfig:
     processing: ProcessingConfig = field(default_factory=ProcessingConfig)
@@ -200,7 +248,7 @@ class AgoraConfig:
     wiki: WikiConfig = field(default_factory=WikiConfig)
     raw: RawConfig = field(default_factory=RawConfig)
     chunking: ChunkingConfig = field(default_factory=ChunkingConfig)
-    categories_seed: list[str] = field(default_factory=list)
+    categories: CategoriesConfig = field(default_factory=CategoriesConfig)
 ```
 
 **Why dataclasses over pydantic:** No additional dependency. Dataclasses provide type safety and IDE autocomplete. Validation is explicit (a `validate()` method) rather than implicit (pydantic's `__init__`). If pydantic is already a dependency for other reasons, it can replace this.
@@ -220,7 +268,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 description = "LLM-powered personal knowledge base"
 dependencies = [
-    "litellm>=1.40,<1.50",
+    "litellm>=1.40,<2",
     "watchdog>=4.0,<5",
     "pypdf>=4.0,<5",
     "beautifulsoup4>=4.12,<5",
@@ -240,6 +288,13 @@ dev = [
     "pytest-timeout>=2.0",
     "ruff>=0.4",
     "mypy>=1.10",
+]
+dashboard = [
+    "textual>=0.50",
+    "rich>=13.0",
+]
+charts = [
+    "matplotlib>=3.8",
 ]
 
 [project.scripts]
@@ -346,10 +401,18 @@ tests/
 1. Create directories: `raw/`, `wiki/`, `.agora/`
 2. Write `.agora/settings.json` with defaults (merged with any existing config)
 3. Write `.agora/daemon.log` (empty, for future logging)
-4. **Idempotency**: Running `agora init` twice is safe. Existing config is not overwritten unless explicitly merged.
+4. **Seed categories**: Create a minimal placeholder `_categories.md` with a YAML header only (`title: "Categories"`, `date_modified`). S07 provides a utility function for full category seeding that can be called separately (avoids coupling S01 to S07's file format).
+5. **Idempotency**: Running `agora init` twice is safe. Existing config is not overwritten unless explicitly merged.
 
 ## Acceptance Criteria
 
+- [ ] **`agora.errors` module**: `ErrorClassification` enum, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — all with zero internal dependencies, importable from Phase 0 onward
+- [ ] **LLM timeout**: `llm.timeout_seconds` config parameter (default: 120) passed to `litellm.completion(timeout=...)`
+- [ ] **Fallback model semantics**: `fallback_models` supplements (not includes) the primary model. Primary is always tried first; `fallback_models` list must not contain the primary model.
+- [ ] **`CategoriesConfig` dataclass**: `categories.seed: list[str]` matches the nested JSON structure `{"categories": {"seed": []}}`
+- [ ] **Phase 4 optional dependencies**: `dashboard = ["textual>=0.50", "rich>=13.0"]`, `charts = ["matplotlib>=3.8"]` in `[project.optional-dependencies]`
+- [ ] **`processing.max_qa_articles`**: config key for Q&A article limit (default: 10, used by S12)
+- [ ] **`tasks` dict pre-processing**: Pre-process `tasks` key before `dacite.from_dict()` to handle `dict[str, TaskConfig]` deserialization
 - [ ] `agora init` creates `raw/`, `wiki/`, `.agora/` directories
 - [ ] `agora init` writes default `.agora/settings.json` with all keys (including LLM config)
 - [ ] `agora init` is idempotent — running twice doesn't overwrite existing config (merge only)

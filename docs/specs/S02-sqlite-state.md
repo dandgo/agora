@@ -51,7 +51,9 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
     """Create a database connection with all pragmas applied.
     
     Context manager that guarantees conn.close() on exit.
-    Sets autocommit=False explicitly for Python 3.12+ compatibility.
+    Uses isolation_level="" for Python 3.11 compatibility (autocommit=False
+    is Python 3.12+ only per PEP 249). isolation_level="" disables the
+    legacy autocommit behavior and requires explicit transaction management.
     
     Args:
         path: Path to the SQLite database file.
@@ -63,10 +65,10 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
     """
     if read_only:
         uri = f"file:{path}?mode=ro"
-        conn = sqlite3.connect(uri, uri=True, check_same_thread=False, autocommit=False)
+        conn = sqlite3.connect(uri, uri=True, check_same_thread=False, isolation_level="")
         conn.execute("PRAGMA query_only=ON")
     else:
-        conn = sqlite3.connect(str(path), check_same_thread=False, autocommit=False)
+        conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level="")
     try:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
@@ -278,9 +280,12 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] Tests: unit tests for schema creation, pragma verification, state transitions, hash computation, duplicate detection
 - [ ] Tests: unit tests for stale processing recovery (simulate crash mid-processing)
 - [ ] Tests: unit tests for integrity check failure handling
+- [ ] **Shared FTS query helper**: S02 provides a `query_fts(conn, query, limit) -> list[dict]` function that executes FTS5 queries against `search_fts`. This function is consumed by S06's `search_wiki` tool and S11's CLI search. S02 owns query execution since it owns the table; S11 provides the CLI wrapper.
 - [ ] Tests: integration test verifying concurrent daemon writes + CLI reads without `SQLITE_BUSY` errors
 
 ## NFRs Applied
 
 - **NFR-08** — Processing state tracked in SQLite
 - **NFR-10** — Schema forward-only (no retroactive migrations)
+- Per **ADR-002** — SQLite WAL mode for concurrent reads
+- Per **ADR-020** — done-to-pending transition on hash mismatch

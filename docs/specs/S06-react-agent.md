@@ -16,7 +16,7 @@ LLM communication, context window management, and document chunking are handled 
 ## Depends On
 
 - **S01** — config for agent behavior settings
-- **S02** — SQLite state for file tracking
+- **S02** — SQLite state for file tracking and shared FTS query function (`search_wiki` tool delegates to S02's FTS query helper)
 - **S03** — format conversion (raw → markdown input)
 - **S06a** — LLM client and chunking engine (all LLM calls go through S06a)
 
@@ -36,7 +36,7 @@ The agent operates through a fixed set of tools. Each tool has a typed signature
 |------|-----------|---------|------------|
 | `read_index` | `() -> IndexContext` | Contents of `_index.md` + `_categories.md` | Fatal — agent cannot operate without index |
 | `read_article` | `(path: str) -> ArticleContent` | Frontmatter + body of a wiki article | Return error message; agent decides whether to skip or retry |
-| `search_wiki` | `(query: str, limit: int = 10) -> list[SearchResult]` | FTS5 results: path, title, snippet, score | Return empty list (no matches is valid) |
+| `search_wiki` | `(query: str, limit: int = 10) -> list[SearchResult]` | FTS5 results: path, title, snippet, score. **Uses shared FTS query function from S02** (S02 creates the table and provides query helpers; S11 provides CLI wrapper). | Return empty list (no matches is valid) |
 | `list_articles` | `(category: str \| None = None) -> list[ArticleSummary]` | Article paths + titles, optionally filtered by category | Return empty list |
 | `write_article` | `(path: str, frontmatter: dict, body: str) -> WriteResult` | Confirmation with path written. Delegates to S07 WikiWriter — write happens immediately during agent loop (not batched). | Fatal for this file — escalate to error handler (S09) |
 | `update_index` | `(entries: list[IndexEntry]) -> WriteResult` | Confirmation that `_index.md` and `_categories.md` updated | Fatal for this file — escalate to error handler |
@@ -99,7 +99,7 @@ class AgentResult:
     articles_created: list[WriteResult]
     articles_updated: list[WriteResult]
     concepts_extracted: list[str]
-    relationships: list[tuple[str, str]]  # (source_article, target_article) — informational only, used for metrics/logging. S07 extracts operational relationships from [[wikilinks]] (ADR-005).
+    relationship_hints: list[tuple[str, str]]  # (source_article, target_article) — informational only, used for metrics/logging. NOT consumed by S07 — S07 extracts operational relationships from [[wikilinks]] deterministically (ADR-005).
     warnings: list[str]
 ```
 

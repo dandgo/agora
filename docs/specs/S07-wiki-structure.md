@@ -119,16 +119,23 @@ S07 defines a `WikiWriter` protocol that encapsulates all wiki write operations.
 from typing import Protocol
 from pathlib import Path
 
+class SourceEntry(TypedDict):
+    file: str                       # relative path under raw/
+    date_ingested: str              # ISO 8601
+
+ArticleStatus = Literal["stub", "draft", "complete"]
+ConfidenceLevel = Literal["high", "medium", "low"]
+
 class ArticleFrontmatter(TypedDict, total=False):
     title: Required[str]
-    status: Required[str]           # "stub" | "draft" | "complete"
+    status: Required[ArticleStatus]
     tags: Required[list[str]]
-    sources: Required[list[str]]    # paths to raw files
+    sources: Required[list[SourceEntry]]  # aligned with requirements.md schema
     categories: Required[list[str]]
     date_created: Required[str]     # ISO 8601
     date_modified: Required[str]    # ISO 8601
     related: list[str]              # optional — article paths
-    confidence: str                 # optional — "high" | "medium" | "low"
+    confidence: ConfidenceLevel     # optional — defaults to "medium"
 
 class WikiWriter(Protocol):
     def write_article(self, path: Path, frontmatter: ArticleFrontmatter, body: str) -> WriteResult: ...
@@ -181,7 +188,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] `_categories.md` maintained as hierarchical taxonomy (e.g., "Concepts > AI > LLMs")
 - [ ] Categories exceeding 30 articles spill into sub-indexes (`_cat_<category>.md`)
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
-- [ ] `agora init` seeds categories from `categories.seed` config
+- [ ] `agora init` creates minimal placeholder `_categories.md`; S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
 - [ ] **Atomic write utility**: `atomic_write(target, content)` function provided as public API for S13, S14, S15 to reuse
 - [ ] **Temp file same directory**: temp files created in same directory as target (same-filesystem guarantee for atomic rename)
@@ -209,5 +216,6 @@ When the agent processes a file, S07 writes multiple files in sequence:
 
 ## Implementation Notes
 
-- **Category seeding**: `agora init` (S01) creates `_categories.md` with seed categories from `config.categories_seed` (list of strings, e.g., `["Concepts", "Sources", "People"]`). Each seed entry becomes a top-level heading in `_categories.md`. S07 reads and updates this file during article writes.
+- **Category seeding**: `agora init` (S01) creates a minimal placeholder `_categories.md` (YAML header only). S07 provides a `seed_categories(categories: list[str])` utility function that writes the full category structure from `config.categories.seed`. This avoids coupling S01 (Phase 0) to S07's file format (Phase 2).
+- **Type ownership**: `WriteResult` and `IndexEntry` are defined in S06's types module (as part of the agent's output contract) and imported by S07. `ArticleFrontmatter`, `SourceEntry`, `ArticleStatus`, and `ConfidenceLevel` are defined in S07 and imported by S06.
 - **Dual responsibility**: S07 defines both the wiki schema (data contract: frontmatter fields, wikilink format, index structure) and the wiki writer (I/O implementation). Other specs depend on the schema; only S07 implements the writer. If this becomes unwieldy, the schema could be extracted into a separate document, but for v1 they live together.

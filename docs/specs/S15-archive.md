@@ -26,7 +26,7 @@ Implement `agora archive` — moves stale or orphaned articles to `wiki/_archive
 - [ ] Move matched articles to `wiki/_archive/` preserving subdirectory structure
 - [ ] Remove archived articles from `_index.md` and `_categories.md`
 - [ ] Strip `[[wikilinks]]` to archived articles from remaining articles; leave `<!-- archived: title -->` comment
-- [ ] `--dry-run` lists candidates without moving
+- [ ] `--dry-run` lists candidates without moving. **Note**: This is a simple skip-execution flag (if set, list candidates and exit without moving files). It is unrelated to S16's `DryRunWriter` abstraction, which suppresses LLM-driven wiki writes.
 - [ ] Archived articles are not deleted — restore by moving back to `wiki/`
 - [ ] Acquires write lock (S04)
 - [ ] Tests: unit tests for stale/orphan detection, integration tests for full archive flow

@@ -47,9 +47,9 @@ except Timeout:
 
 ### Lock Scope
 
-- **Per-file locking**: The lock protects write operations to the wiki directory. Only one writer at a time.
-- **Daemon holds lock during file processing**: Acquired when dequeuing a file, released after wiki writes complete.
-- **CLI write commands**: Acquire lock before operating, release after. If daemon holds the lock, CLI blocks until timeout.
+- **Per-write-operation locking**: The lock is acquired and released around each individual wiki I/O operation (e.g., `write_article`, `update_index`, `update_backlinks`), NOT held for the entire pipeline run or during LLM calls. This prevents CLI timeouts while the agent is reasoning.
+- **Daemon acquires lock per write**: Each call to S07's `WikiWriter` methods acquires the lock, performs the write, and releases it. The lock is NOT held during S06a LLM calls or S03 format conversion.
+- **CLI write commands**: Acquire lock before operating, release after. If daemon holds the lock (briefly, during a write), CLI blocks until timeout.
 
 ## Acceptance Criteria
 
@@ -57,7 +57,7 @@ except Timeout:
 - [ ] Lock file at `.agora/agora.lock`
 - [ ] Write commands (`process`, `lint`, `retract`, `archive`) acquire lock before operating
 - [ ] Read-only commands (`status`, `stats`, `search`, `config`, `dry-run`, `logs`) bypass lock
-- [ ] Daemon holds lock during file processing; CLI blocks until release
+- [ ] Daemon acquires/releases lock per wiki write operation (not held during LLM calls); CLI blocks until release
 - [ ] CLI acquires lock directly if no daemon is running
 - [ ] Lock timeout: configurable via `lock.timeout_seconds` (default: 30)
 - [ ] On timeout: exit with code 4 and message identifying that lock is held
@@ -68,3 +68,4 @@ except Timeout:
 ## NFRs Applied
 
 - **NFR-07** — Single-user (simplifies lock design — no distributed locking)
+- Per **ADR-006** — filelock library over custom PID-based locking

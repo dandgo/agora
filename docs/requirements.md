@@ -588,6 +588,7 @@ agora config set <key> <val>  # Update config value
 agora stats                   # Wiki statistics
 agora dry-run <file>          # Preview agent actions without writing
 agora logs                    # Tail daemon log
+agora budget reset            # Reset token/cost budget counters
 ```
 
 ## References

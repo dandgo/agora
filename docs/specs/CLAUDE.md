@@ -18,7 +18,7 @@ Each file is a self-contained implementation spec for a discrete unit of work. S
 | S04 | File Locking | `filelock` library, write coordination between daemon and CLI |
 | S05 | Logging Infrastructure | `RotatingFileHandler`, structured file-based logging with rotation |
 
-### Phase 2 — Core Pipeline (strictly sequential: S06a → S06 → S07 → S08 → S09, S10 parallel after S08)
+### Phase 2 — Core Pipeline (strictly sequential: S06a → S06 → S07 → S08 → S09; S10 core logic can build parallel after S01/S02, integrates into S08 pipeline later)
 
 | Spec | Name | Key Concern |
 |------|------|-------------|
@@ -52,8 +52,9 @@ Each file is a self-contained implementation spec for a discrete unit of work. S
 
 ## Cross-Spec Patterns
 
+- **Shared error types**: `agora.errors` module (built in S01, Phase 0) provides `ErrorClassification`, `AgoraError`, `TransientError`, `PermanentError`, `BudgetExhaustedError`, `ConfigError`, `DaemonError`, `ReChunkRequired` — used by S06a, S09, S03, S08
 - **Atomic writes**: S07 provides `atomic_write()` — reused by S13, S14, S15
 - **LLM access**: All LLM calls go through S06a `LLMClient` — no direct `litellm` imports elsewhere
-- **Error handling**: S09 classifies errors; S06a maps `litellm` exceptions to transient/permanent
-- **File locking**: S04 `filelock` used by S08 (daemon) and all write CLI commands
-- **FTS index**: S02 creates `search_fts` table, S07 populates it on article write, S11 queries it
+- **Error handling**: S09 provides retry logic and dead-letter handling; S06a maps `litellm` exceptions to transient/permanent using shared `ErrorClassification` from `agora.errors`
+- **File locking**: S04 `filelock` used by S08 (daemon) and all write CLI commands; lock is per-write-operation, NOT held during LLM calls
+- **FTS index**: S02 creates `search_fts` table and provides shared query helper, S07 populates it on article write, S11 provides CLI wrapper, S06 uses S02's query helper for `search_wiki` tool

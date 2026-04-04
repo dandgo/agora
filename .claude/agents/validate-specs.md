@@ -79,3 +79,4 @@ Prioritized list of changes needed, grouped by spec
 - Save the final report to `docs/validation-report.md`.
 - Use technical language.
 - Do not write code, as that is implementation, only if is necessary to explain a concept.
+- Add a status field for each finding to track when is solved.

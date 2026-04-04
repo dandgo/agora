@@ -2,7 +2,7 @@
 
 ## Summary
 
-Implement three utility commands: `agora config` (show effective configuration and update values), `agora stats` (wiki statistics), and `agora logs` (tail daemon log). All are read-only and bypass the write lock.
+Implement four utility commands: `agora config` (show effective configuration and update values), `agora stats` (wiki statistics), `agora logs` (tail daemon log), and `agora budget reset` (reset token/cost budget counters). The first three are read-only and bypass the write lock; `budget reset` writes to SQLite but does not require the wiki write lock.
 
 ## Requirements Covered
 
@@ -33,7 +33,8 @@ Implement three utility commands: `agora config` (show effective configuration a
 - [ ] `agora stats` displays: article count, word count, recent additions, orphan count, processing metrics
 - [ ] Stats sourced from SQLite `metrics` table and wiki file scan
 - [ ] `agora logs` tails the daemon log file (follows new output)
-- [ ] All three commands bypass the write lock (read-only)
+- [ ] **`agora budget reset`**: Zero budget counters in SQLite. `--scope daily|session|all` (default: `all`). No daemon restart needed — next poll cycle picks up the reset. Does not require the wiki write lock (SQLite-only operation).
+- [ ] All read-only commands (`config`, `stats`, `logs`) bypass the write lock
 - [ ] **I/O convention**: data output to stdout, progress/errors to stderr. `agora config --json`, `agora stats --json` for machine-readable output.
 - [ ] Tests: unit tests for config display/set, stats aggregation
 

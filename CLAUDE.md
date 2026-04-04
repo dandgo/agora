@@ -27,20 +27,20 @@ Cross-cutting concerns (testing FR-18, security NFR-12, atomic writes NFR-09) ar
 
 **Phase 1 has S01 as root — S02-S05 are parallel after S01:**
 ```
-Phase 0: S01 (Project Scaffolding — root, 1-2 days)
+Phase 0: S01 (Project Scaffolding + agora.errors module — root, 1-2 days)
 Phase 1: S02, S04, S05 (parallel after S01)
-          S03 Tiers 1-2 (parallel, needs S02 for failure recording)
+          S03 Tiers 1-2 (converter classes parallel with S02; integration with S02 failure recording after S02 completes)
           S03 Tier 3 (Vision): deferred to Phase 2 (needs S06a LLMClient)
 ```
 
 **Phase 2 is a sequential critical path:**
 ```
-S06a (LLM Client & Chunking)
+S06a (LLM Client & Chunking) — uses agora.errors from S01
   └─→ S06 (ReAct Agent)
       └─→ S07 (Wiki Structure)
           └─→ S08 (Daemon Lifecycle)
-              └─→ S09 (Error Handling)
-                  └─→ S10 (Token Budgets) ← can run parallel after S08
+              └─→ S09 (Error Handling — retry logic; types already in agora.errors)
+S10 (Token Budgets) — core logic builds after S01/S02; integrates into S08 pipeline
 ```
 
 Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is strictly sequential**, estimated at ~9–10 person-weeks. S06 (agent) is the highest-risk spec.
@@ -108,4 +108,4 @@ Reusable spec validation agents live in `.claude/agents/`. Run `@validate-specs`
 
 ## CLI Entry Points
 
-The main CLI is `agora` with subcommands: `init`, `start`, `stop`, `status`, `process`, `search`, `lint`, `archive`, `retract`, `ask`, `config`, `stats`, `dry-run`, `logs`. Exit codes: 0 (success), 1 (general error), 2 (usage), 3 (config), 4 (daemon), 5 (processing).
+The main CLI is `agora` with subcommands: `init`, `start`, `stop`, `status`, `process`, `search`, `lint`, `archive`, `retract`, `ask`, `config`, `stats`, `dry-run`, `logs`, `budget reset`. Exit codes: 0 (success), 1 (general error), 2 (usage), 3 (config), 4 (daemon), 5 (processing).
