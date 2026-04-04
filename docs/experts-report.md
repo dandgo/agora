@@ -22,10 +22,10 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
-| CRITICAL | 10    | 2     | 8         |
-| MAJOR    | 34    | 3     | 31        |
+| CRITICAL | 10    | 6     | 4         |
+| MAJOR    | 34    | 7     | 27        |
 | MINOR    | 29    | 2     | 27        |
-| **Total**| **73**| **7** | **66**    |
+| **Total**| **73**| **15**| **58**    |
 
 ---
 
@@ -41,9 +41,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| C-02   | Agent tool definitions are missing. No tool registry with signatures, return types, or failure modes. The agent's "act" step is a black box. Without defined tools, implementers will either over-engineer or under-engineer. | S06 | Agent/CLI | `[ ]` TODO |
-| C-03   | No stopping condition or max-iteration limit. No `finish` action, no max loop count, no definition of what "reflect" verifies. A confused LLM can loop indefinitely, burning tokens. | S06 | Agent/CLI, PM | `[ ]` TODO |
-| C-04   | Article creation vs. update decision logic not specified. "Consults `_index.md`" but no algorithm for matching (exact title? fuzzy? tag overlap?), no merge protocol, no filename generation rules. This is the most important behavioral contract and it's delegated entirely to the LLM with no guardrails. | S06 | Agent/CLI | `[ ]` TODO |
+| C-02   | Agent tool definitions are missing. No tool registry with signatures, return types, or failure modes. The agent's "act" step is a black box. Without defined tools, implementers will either over-engineer or under-engineer. | S06 | Agent/CLI | `[x]` DONE |
+| C-03   | No stopping condition or max-iteration limit. No `finish` action, no max loop count, no definition of what "reflect" verifies. A confused LLM can loop indefinitely, burning tokens. | S06 | Agent/CLI, PM | `[x]` DONE |
+| C-04   | Article creation vs. update decision logic not specified. "Consults `_index.md`" but no algorithm for matching (exact title? fuzzy? tag overlap?), no merge protocol, no filename generation rules. This is the most important behavioral contract and it's delegated entirely to the LLM with no guardrails. | S06 | Agent/CLI | `[x]` DONE |
 | C-05   | S06 scope is too broad for a single spec. Covers LLM client, chunking engine (3 strategies), ReAct loop, conflict resolution, and prompt injection defense — realistically 3–4 implementation units. Highest risk spec in the project. | S06 | PM, Architect | `[ ]` TODO |
 
 ### S02 — SQLite State
@@ -69,7 +69,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
 | C-09   | No pipeline orchestration owner. The sequence "detect file → convert → check budget → run agent → write wiki → update FTS → update SQLite" is split across S06/S07/S08/S09/S10 with no single spec owning the call graph. | S08 | Architect | `[ ]` TODO |
-| C-10   | Agent-to-wiki-writer interface undefined. The most critical data handoff in the system — what the agent returns that the wiki writer consumes — has no typed contract, no schema, no data structure. | S06, S07 | Architect, Agent/CLI | `[ ]` TODO |
+| C-10   | Agent-to-wiki-writer interface undefined. The most critical data handoff in the system — what the agent returns that the wiki writer consumes — has no typed contract, no schema, no data structure. | S06, S07 | Architect, Agent/CLI | `[x]` DONE |
 
 ---
 
@@ -79,15 +79,15 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-01   | Prompt templates not specified. No system prompt skeleton, no user message template, no expected response format (JSON? Markdown? Tool calls?). This is the most important implementation detail for an LLM-powered agent. | S06 | Agent/CLI | `[ ]` TODO |
-| M-02   | No structured output parsing strategy. No format defined, no parsing/validation layer, no retry on malformed output. The agent "returns structured output" but the structure is never defined. | S06 | Agent/CLI | `[ ]` TODO |
+| M-01   | Prompt templates not specified. No system prompt skeleton, no user message template, no expected response format (JSON? Markdown? Tool calls?). This is the most important implementation detail for an LLM-powered agent. | S06 | Agent/CLI | `[x]` DONE |
+| M-02   | No structured output parsing strategy. No format defined, no parsing/validation layer, no retry on malformed output. The agent "returns structured output" but the structure is never defined. | S06 | Agent/CLI | `[x]` DONE |
 | M-03   | Chunking strategy selection undefined. Three strategies listed (context-aware, map-reduce, hierarchical) but no heuristics for when each is used, no thresholds, no concrete definitions for map-reduce or hierarchical. | S06 | Agent/CLI, Req Analyst | `[ ]` TODO |
 | M-04   | Chunk sizing formula references undefined component sizes. `system_prompt`, `index_overhead`, and `output_reserve` are used in the formula but never given concrete values or computation methods. | S06 | Req Analyst | `[ ]` TODO |
-| M-05   | S06 acceptance criteria lack measurable thresholds. "O(1) context" has no concrete ceiling. "Only related articles" has no maximum count. "Never silently resolved" is unverifiable without exhaustive testing. | S06 | PM | `[ ]` TODO |
+| M-05   | S06 acceptance criteria lack measurable thresholds. "O(1) context" has no concrete ceiling. "Only related articles" has no maximum count. "Never silently resolved" is unverifiable without exhaustive testing. | S06 | PM | `[x]` DONE |
 | M-06   | Backlink bidirectionality maintenance is fragile. Writing one article triggers N updates to other articles. No failure/recovery strategy if updating the "other direction" fails. No separation between LLM suggestion and deterministic validation. | S06, S07 | Agent/CLI | `[ ]` TODO |
 | M-07   | No model fallback or multi-model strategy. Single `llm.model` config field. No vision model routing for Tier 3 images. No fallback list when a provider is down. No task-specific model overrides (cheaper model for lint). | S06, S01 | Agent/CLI | `[ ]` TODO |
 | M-08   | Cost estimation mechanics unclear. Pre-estimation "rejects before processing if estimate exceeds" but estimating output tokens is unknowable a priori. Local model pricing ($0) not explicit. No reference to litellm's `completion_cost()`. | S10 | Agent/CLI | `[ ]` TODO |
-| M-09   | LLM garbage output handling incomplete. S09 covers LLM *API* failures but not LLM *output* failures. No validation layer between LLM response and file writes (malformed YAML, hallucinated wikilinks, empty body). | S06, S09 | Agent/CLI | `[ ]` TODO |
+| M-09   | LLM garbage output handling incomplete. S09 covers LLM *API* failures but not LLM *output* failures. No validation layer between LLM response and file writes (malformed YAML, hallucinated wikilinks, empty body). | S06, S09 | Agent/CLI | `[x]` DONE |
 
 ### S02 — SQLite State
 
