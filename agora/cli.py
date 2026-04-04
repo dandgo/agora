@@ -5,8 +5,9 @@ from pathlib import Path
 
 import click
 
-from agora.config import compiled_defaults, deep_merge
+from agora.config import compiled_defaults, deep_merge, load_config
 from agora.errors import AgoraError, ConfigError, DaemonError, LockTimeoutError
+from agora.log import configure_logging
 from agora.util import atomic_write
 
 EXIT_SUCCESS = 0
@@ -24,10 +25,34 @@ EXIT_PROCESSING = 5
 @click.pass_context
 def cli(ctx: click.Context, json_output: bool, quiet: bool, verbose: bool) -> None:
     """Agora — LLM-powered personal knowledge base."""
+    if quiet and verbose:
+        raise click.UsageError("--quiet and --verbose are mutually exclusive")
+
     ctx.ensure_object(dict)
     ctx.obj["json"] = json_output
     ctx.obj["quiet"] = quiet
     ctx.obj["verbose"] = verbose
+
+    config = load_config()
+    log_config = config.logging
+
+    if verbose:
+        log_config = config.logging.__class__(
+            level="DEBUG",
+            max_size_mb=log_config.max_size_mb,
+            rotation_count=log_config.rotation_count,
+            log_file=log_config.log_file,
+        )
+    elif quiet:
+        log_config = config.logging.__class__(
+            level="WARNING",
+            max_size_mb=log_config.max_size_mb,
+            rotation_count=log_config.rotation_count,
+            log_file=log_config.log_file,
+        )
+
+    foreground = ctx.params.get("foreground", False) or False
+    configure_logging(log_config, foreground=foreground)
 
 
 # ---------------------------------------------------------------------------
