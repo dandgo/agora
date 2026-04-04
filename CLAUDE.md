@@ -10,7 +10,9 @@ Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpath
 
 ## Current State
 
-Pre-implementation. The full specification lives in `docs/requirements.md`. No application code exists yet.
+**S01 (Project Scaffolding & Config) is implemented.** The foundation is in place: typed config (`AgoraConfig` dataclass tree with `dacite` loading), `agora.errors` module (all shared error types), `agora.util` (`atomic_write`), `click` CLI skeleton with `init` subcommand, exit codes, and full test coverage (unit + integration).
+
+S02–S05 are next (parallel after S01). The full specification lives in `docs/requirements.md`.
 
 ## Specs
 
