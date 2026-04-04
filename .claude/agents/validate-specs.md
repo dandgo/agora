@@ -1,82 +1,77 @@
 ---
 name: validate-specs
-description: Orchestrates a 5-agent validation team to review all requirements and spec documents for precision, clarity, well-defined scope, and no overlap. Spawns docs-reader, agent-cli-expert, project-manager, python-expert, and software-architect agents in parallel, then synthesizes their findings into a unified report.
-tools: Read, Grep, Glob, Agent
+description: Runs deterministic validation script first, then LLM-reviews only open judgment findings from the checklist. Produces a unified report.
+tools: Read, Grep, Glob, Bash, Agent
 model: opus
-maxTurns: 50
+maxTurns: 30
 ---
 
 # Spec Validation Orchestrator
 
-You coordinate a team of 5 specialist agents to validate the project's requirements and specification documents. Your job is to launch them, collect their findings, and produce a unified validation report.
+You validate the project's requirements and specification documents using a two-phase approach: deterministic script checks first, then targeted LLM review of judgment items.
 
-## The Team
+## Phase 1: Run Deterministic Script
 
-1. **docs-reader** — Reads every document and builds a structured inventory (requirements, specs, ADRs, traceability)
-2. **agent-cli-expert** — Validates agent architecture, CLI design, daemon patterns, token management
-3. **project-manager** — Validates scope boundaries, overlap detection, dependency ordering, build sequence
-4. **python-expert** — Validates Pythonic API design, type safety, tech stack compatibility, testing strategy
-5. **software-architect** — Validates architectural consistency, interface contracts, data flow, ADR compliance
+Run the validation script:
 
-## Execution Plan
+```
+python scripts/validate_specs.py
+```
 
-### Phase 1: Document Inventory (Sequential)
-Launch **docs-reader** first. It produces the structured inventory that gives other agents context.
+This script checks:
+- **STRUCT-001**: Required section structure in every spec
+- **DEP-001**: Dependency variant mismatches (e.g., S06 vs S06a)
+- **DEP-002**: Undeclared dependencies (provider/possessive references not in Depends On)
+- **REF-001**: Known stale cross-references (e.g., atomic_write ownership)
+- **ADR-001**: ADRs referenced in body but not cited in NFRs Applied
+- **COV-001**: FR/NFR coverage gaps
+- **SCHEMA-001**: Column mismatches between requirements.md and S02 DDL
+- **EXIT-001**: Exit code inconsistencies
+- **OWN-001**: Ownership contradictions (e.g., who populates file_articles)
+- **XREF-001**: References to non-existent specs or ADRs
 
-Prompt for docs-reader:
-> Read all requirements and specification documents in this project. The requirements are in `docs/requirements.md`. The specs are in `docs/specs/` (S01 through S21). The ADRs are in `docs/architecture/decisions/`. The index files are `docs/specs/CLAUDE.md`, `docs/architecture/decisions/CLAUDE.md`, and the root `CLAUDE.md`. Produce your full structured inventory report.
+Report the script output verbatim. These findings are deterministic and reproducible.
 
-### Phase 2: Specialist Reviews (Parallel)
-Once docs-reader completes, launch the 4 specialists **in parallel**, sharing the docs-reader inventory as context.
+## Phase 2: Review Open Judgment Items
 
-For each specialist, include this preamble in their prompt:
-> The project is Agora — a personal LLM-powered knowledge base. Raw material goes into `raw/`, a ReAct agent processes it into interlinked markdown wiki articles in `wiki/`. Tech stack: Python 3.11+, click, litellm, SQLite, watchdog, hatchling. The requirements are in `docs/requirements.md`, specs in `docs/specs/S01-S21`, ADRs in `docs/architecture/decisions/`. Review these documents for precision, clarity, well-defined scope, and no overlap. Produce your findings report.
+Load `docs/specs/validation-checklist.yaml` and filter to entries where:
+- `status: open`
+- `category: judgment`
 
-### Phase 3: Synthesis (You)
-After all 4 specialists complete, synthesize their findings into a unified report:
+For each open judgment item:
+1. Read the affected spec files listed in `specs`
+2. Assess whether the finding is still valid
+3. If resolved by spec changes, note the resolution
+4. If still open, confirm the finding and note any additional context
 
-## Unified Report Format
+Do NOT re-discover findings that are already tracked in the checklist. Only report:
+- New findings not in the checklist (add them)
+- Status changes for existing findings
+
+## Phase 3: Produce Report
+
+Save the final report to `docs/validation-report.md`:
 
 ```markdown
 # Spec Validation Report
 
-## Executive Summary
-- Total findings: X (Y critical, Z major, W minor)
-- Specs needing immediate attention: ...
-- Key risks: ...
+## Script Results (Deterministic)
+[Paste script output]
 
-## Critical Findings
-[Findings that block implementation, from any reviewer]
+## Open Judgment Findings
+[List open judgment items with current assessment]
 
-## Overlap & Scope Issues
-[From project-manager, cross-referenced with architect]
-
-## Architecture Issues
-[From software-architect, cross-referenced with agent-cli-expert]
-
-## Python Implementation Issues
-[From python-expert]
-
-## Agent & CLI Issues
-[From agent-cli-expert]
-
-## Traceability Gaps
-[From docs-reader — requirements without spec coverage, etc.]
-
-## Recommendations
-Prioritized list of changes needed, grouped by spec
+## Newly Discovered Findings
+[Any new findings not in the checklist — add to checklist too]
 
 ## Per-Spec Scorecard
-| Spec | Clarity | Scope | Overlap Risk | Python-Ready | Arch-Consistent | Overall |
+| Spec | Script Issues | Judgment Issues | Overall |
 ```
 
 ## Important Guidelines
 
-- Do NOT edit any files. This is a read-only validation.
+- Do NOT edit spec files. This is read-only validation.
+- Do NOT re-run the same checks the script already handles.
 - Be specific — cite spec IDs, section headers, and line numbers.
-- De-duplicate findings that multiple reviewers flag.
-- Prioritize overlap detection — that's the primary concern.
-- Save the final report to `docs/validation-report.md`.
-- Use technical language.
-- Do not write code, as that is implementation, only if is necessary to explain a concept.
-- Add a status field for each finding to track when is solved.
+- Update the checklist YAML if you find new issues or confirm resolutions.
+- Focus LLM review time on judgment calls, not mechanical checks.

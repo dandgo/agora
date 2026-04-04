@@ -58,3 +58,8 @@ Each file is a self-contained implementation spec for a discrete unit of work. S
 - **Error handling**: S09 provides retry logic and dead-letter handling; S06a maps `litellm` exceptions to transient/permanent using shared `ErrorClassification` from `agora.errors`
 - **File locking**: S04 `filelock` used by S08 (daemon) and all write CLI commands; lock is per-write-operation, NOT held during LLM calls
 - **FTS index**: S02 creates `search_fts` table and provides shared query helper, S07 populates it on article write, S11 provides CLI wrapper, S06 uses S02's query helper for `search_wiki` tool
+
+## Validation
+
+- `validation-checklist.yaml` — persistent tracking of all spec findings (mechanical + judgment), with status and severity
+- Run `python scripts/validate_specs.py` from the project root for deterministic cross-reference checks
