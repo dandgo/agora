@@ -8,7 +8,7 @@ Each file is a self-contained implementation spec for a discrete unit of work. S
 
 ## Phases and Dependencies
 
-### Phase 1 — Foundation (all independent, fully parallelizable)
+### Phase 1 — Foundation (S01 is root; S02-S05 parallel after S01)
 
 | Spec | Name | Key Concern |
 |------|------|-------------|

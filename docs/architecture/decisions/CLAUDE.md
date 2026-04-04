@@ -35,3 +35,8 @@ Each ADR follows this structure:
 | [013](013-v1-lint-deterministic-rules-only.md) | V1 lint: deterministic rules only | Accepted |
 | [014](014-web-search-deferred-to-v2.md) | Web search deferred to v2 | Accepted |
 | [015](015-dry-run-writer-abstraction.md) | DryRunWriter abstraction for testability | Accepted |
+| [016](016-provenance-dual-authority.md) | Provenance dual-authority model (SQLite + YAML) | Accepted |
+| [017](017-lightweight-format-dependencies.md) | Lightweight format conversion dependencies | Accepted |
+| [018](018-agent-tool-call-only-output.md) | Agent tool-call-only output | Accepted |
+| [019](019-shared-pipeline-factory.md) | Shared pipeline factory pattern | Accepted |
+| [020](020-done-pending-state-transition.md) | Done-to-pending state transition for modified files | Accepted |

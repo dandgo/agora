@@ -24,10 +24,10 @@ Implement optional `.meta.yaml` sidecar files for raw inputs. These provide hint
 - [ ] Detect `raw/<filename>.meta.yaml` alongside raw files
 - [ ] Parse YAML with fields: `source_url`, `source_type`, `priority`, `relates_to`, `notes`
 - [ ] All fields optional — absent sidecar means agent infers everything from content
-- [ ] **Loading point**: Sidecar loaded during format conversion step (S03), before agent. Sidecar data merged into `ConversionResult.metadata` dict and passed to agent as part of the user message template (S06).
+- [ ] **Loading point**: Sidecar loaded by S03's sidecar metadata hook (see S03 Sidecar Metadata Hook section). S03 checks for `<filename>.meta.yaml`, parses it, and merges fields into `ConversionResult.metadata`. This data is then passed to the agent as part of the user message template (S06). S20 defines the schema and field semantics; S03 handles the loading mechanics.
 - [ ] Sidecar data passed to agent as additional context during ingestion
 - [ ] `source_url` flows into article frontmatter `sources` field
-- [ ] `priority` influences processing order (high before normal before low)
+- [ ] `priority` influences processing order (high before normal before low). S08's processing queue sorts by priority first, then FIFO by mtime within the same priority level. Default priority is `normal` when no sidecar is present.
 - [ ] `relates_to` hints used by agent for wikilink discovery
 - [ ] Invalid YAML logged as warning, processing continues without sidecar
 - [ ] Tests: unit tests for YAML parsing, integration test for sidecar → article flow

@@ -29,11 +29,12 @@ Implement three utility commands: `agora config` (show effective configuration a
 - [ ] `agora config` displays effective configuration (merged from all layers) with source annotations
 - [ ] `agora config set <key> <val>` updates project-level `.agora/settings.json`
 - [ ] **Config set validation**: reject unknown keys, validate value types against `AgoraConfig` dataclass (S01). Nested keys use dot notation (e.g., `llm.model`).
-- [ ] **Config set race condition**: `agora config set` writes config file atomically (temp + rename via S07's `atomic_write`). Daemon re-reads config on next file processing cycle (not live). No lock needed — daemon reads once per cycle.
+- [ ] **Config set atomicity**: `agora config set` writes config file atomically (temp + rename via S07's `atomic_write`). The daemon re-reads `.agora/settings.json` before processing each file (see S08 Config Reload section). No lock needed — daemon reads once per cycle.
 - [ ] `agora stats` displays: article count, word count, recent additions, orphan count, processing metrics
 - [ ] Stats sourced from SQLite `metrics` table and wiki file scan
 - [ ] `agora logs` tails the daemon log file (follows new output)
 - [ ] All three commands bypass the write lock (read-only)
+- [ ] **I/O convention**: data output to stdout, progress/errors to stderr. `agora config --json`, `agora stats --json` for machine-readable output.
 - [ ] Tests: unit tests for config display/set, stats aggregation
 
 ## NFRs Applied

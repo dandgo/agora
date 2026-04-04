@@ -131,18 +131,57 @@ class TaskConfig:
 class ProcessingConfig:
     max_file_size_mb: int = 50
     max_agent_iterations: int = 10
+    max_retries: int = 3
+    retry_backoff_base_seconds: float = 2.0
+    health_check_interval_seconds: int = 60
 
 @dataclass
+class BudgetConfig:
+    per_file_max_tokens: int = 100_000
+    daily_max_tokens: int = 1_000_000
+    daily_max_usd: float = 10.0
+    session_max_tokens: int = 500_000
+    session_max_usd: float = 5.0
+    alert_threshold_pct: float = 80.0
+
+@dataclass
+class DaemonConfig:
+    pid_file: str = ".agora/daemon.pid"
+    log_path: str = ".agora/daemon.log"
+
+@dataclass
+class LockConfig:
+    timeout_seconds: int = 30
+
+@dataclass
+class LoggingConfig:
+    level: str = "INFO"
+    max_bytes: int = 10_485_760  # 10 MB
+    backup_count: int = 5
+    log_file: str = ".agora/agora.log"
+
+@dataclass
+class ArchiveConfig:
+    stale_days: int = 90
+
+@dataclass(slots=True)
 class AgoraConfig:
     processing: ProcessingConfig = field(default_factory=ProcessingConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     tasks: dict[str, TaskConfig] = field(default_factory=dict)
+    budgets: BudgetConfig = field(default_factory=BudgetConfig)
+    daemon: DaemonConfig = field(default_factory=DaemonConfig)
+    lock: LockConfig = field(default_factory=LockConfig)
+    logging: LoggingConfig = field(default_factory=LoggingConfig)
+    archive: ArchiveConfig = field(default_factory=ArchiveConfig)
     wiki_path: str = "wiki"
     raw_path: str = "raw"
     categories_seed: list[str] = field(default_factory=lambda: ["Concepts", "Sources", "People"])
 ```
 
 **Why dataclasses over pydantic:** No additional dependency. Dataclasses provide type safety and IDE autocomplete. Validation is explicit (a `validate()` method) rather than implicit (pydantic's `__init__`). If pydantic is already a dependency for other reasons, it can replace this.
+
+**Performance:** High-frequency dataclasses (`LLMResponse`, `SearchResult`, `ConversionResult`, `WriteResult`) should use `@dataclass(slots=True)` for reduced memory and faster attribute access. This is a Python 3.10+ feature, compatible with the `>=3.11` requirement.
 
 ### pyproject.toml
 
@@ -157,16 +196,16 @@ version = "0.1.0"
 requires-python = ">=3.11"
 description = "LLM-powered personal knowledge base"
 dependencies = [
-    "litellm>=1.40,<2",
+    "litellm>=1.40,<1.50",
     "watchdog>=4.0,<5",
     "pypdf>=4.0,<5",
     "beautifulsoup4>=4.12,<5",
     "python-docx>=1.0,<2",
     "nbformat>=5.9,<6",
     "click>=8.1,<9",
-    "python-daemon>=3.0,<4",
+    "python-daemon>=3.0,<4; sys_platform != 'win32'",
     "filelock>=3.13,<4",
-    "chardet>=5.0,<6",
+    "charset-normalizer>=3.3,<4",
     "pyyaml>=6.0,<7",
 ]
 
@@ -174,6 +213,7 @@ dependencies = [
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
+    "pytest-timeout>=2.0",
     "ruff>=0.4",
     "mypy>=1.10",
 ]
@@ -238,6 +278,8 @@ All CLI commands return POSIX-standard exit codes:
 - **Status/progress → stderr**: Progress messages, warnings, and errors go to stderr
 - **`--json` flag**: All data-producing commands (`search`, `status`, `stats`, `lint`) accept `--json` for machine-readable JSON output on stdout
 - **No color by default in non-TTY**: If stdout is not a terminal, suppress ANSI color codes automatically (click handles this via `click.echo()`)
+- **`--quiet` flag**: Suppress non-error output on stderr. Data output still goes to stdout.
+- **`--verbose` flag**: Include debug-level output on stderr.
 
 ### Test Infrastructure
 

@@ -2,7 +2,7 @@
 
 ## Summary
 
-Implement `agora search <query>` — a deterministic, no-LLM search over wiki content using SQLite FTS5. The FTS index is rebuilt incrementally on each article write. Supports prefix queries and boolean operators.
+Implement `agora search <query>` — a deterministic, no-LLM search over wiki content using SQLite FTS5. The FTS index is populated by S07 (wiki writer) on each article write; S11 only queries the index and provides `--reindex` for manual rebuilds. Supports prefix queries and boolean operators.
 
 ## Requirements Covered
 
@@ -24,7 +24,7 @@ Implement `agora search <query>` — a deterministic, no-LLM search over wiki co
 
 - [ ] FTS5 virtual table over: `article_path`, `title`, `tags`, `categories`, `body`
 - [ ] Tokenizer: `porter unicode61`
-- [ ] FTS index rebuilt incrementally on each article write (not full rebuild)
+- [ ] FTS index is populated by S07 on each article write (S11 does not own population — only querying and `--reindex`)
 - [ ] `agora search <query>` returns ranked list: title, matched snippet, relevance score
 - [ ] Supports prefix queries (e.g., `transform*`)
 - [ ] Supports boolean operators: `AND`, `OR`, `NOT`

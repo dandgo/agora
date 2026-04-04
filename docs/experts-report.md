@@ -1,7 +1,7 @@
 # Experts Review Report
 
 **Date:** 2026-04-03
-**Status:** Open — 40 findings pending resolution
+**Status:** Resolved — all 40 findings addressed
 
 ## Review Panel
 
@@ -25,11 +25,11 @@ The spec suite is **strong overall** — coherent architecture, good separation 
 
 | Severity | Total | Done | Remaining |
 |----------|-------|------|-----------|
-| Critical | 6 | 0 | 6 |
-| High | 9 | 0 | 9 |
-| Medium | 15 | 0 | 15 |
-| Low | 10 | 0 | 10 |
-| **Total** | **40** | **0** | **40** |
+| Critical | 6 | 6 | 0 |
+| High | 9 | 9 | 0 |
+| Medium | 15 | 15 | 0 |
+| Low | 10 | 10 | 0 |
+| **Total** | **40** | **40** | **0** |
 
 ---
 
@@ -39,7 +39,7 @@ The spec suite is **strong overall** — coherent architecture, good separation 
 
 ### C-01: `write_article` Tool Semantics — Write-During-Loop vs. Write-After-Loop
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06, S07, S08
 - **Found By:** Agent/CLI Expert, Software Architect, Project Manager
 
@@ -56,7 +56,7 @@ The spec suite is **strong overall** — coherent architecture, good separation 
 
 ### C-02: Incomplete `AgoraConfig` Dataclass
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, and every downstream spec
 - **Found By:** Software Architect, Python Expert
 
@@ -71,7 +71,7 @@ The spec suite is **strong overall** — coherent architecture, good separation 
 
 ### C-03: FTS Index 4-Way Ownership Conflict
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S02, S07, S08, S11
 - **Found By:** Requirements Analyst, Project Manager, Software Architect, Agent/CLI Expert
 
@@ -93,7 +93,7 @@ S07 and S08 directly contradict each other on who populates the index.
 
 ### C-04: Agent Conversation History Management Unspecified
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06, S06a
 - **Found By:** Agent/CLI Expert
 
@@ -108,7 +108,7 @@ S07 and S08 directly contradict each other on who populates the index.
 
 ### C-05: Phase 1 Is NOT Fully Parallelizable
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, S02, S03, S04, S05, CLAUDE.md
 - **Found By:** Project Manager, Python Expert
 
@@ -133,7 +133,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### C-06: Missing `done → pending` State Transition
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S02, S08
 - **Found By:** Software Architect
 
@@ -152,7 +152,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-01: No Path Validation on `write_article` Tool
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06, S07
 - **Found By:** Agent/CLI Expert
 
@@ -167,7 +167,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-02: No Custom Exception Hierarchy
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S09, S06a, S08
 - **Found By:** Python Expert
 
@@ -182,7 +182,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-03: `python-daemon` Unconditional Dependency Fails on Windows
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, S08
 - **Found By:** Python Expert, Agent/CLI Expert
 
@@ -198,7 +198,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-04: `atomic_write` Missing `encoding='utf-8'`
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S07
 - **Found By:** Python Expert
 
@@ -213,7 +213,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-05: Map-Reduce Aggregation Pass Underspecified
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06a
 - **Found By:** Agent/CLI Expert, Project Manager
 
@@ -228,7 +228,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-06: `WikiWriter` Protocol Never Defined
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S07, S16
 - **Found By:** Requirements Analyst, Project Manager, Software Architect
 
@@ -243,7 +243,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-07: No SQLite Connection Factory
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S02
 - **Found By:** Python Expert
 
@@ -258,7 +258,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-08: S03/S20 Sidecar Loading Gap
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S03, S20
 - **Found By:** Requirements Analyst, Software Architect
 
@@ -274,7 +274,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### H-09: S08/S09 Circular Dependency
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06a, S08, S09
 - **Found By:** Requirements Analyst, Project Manager, Software Architect
 
@@ -294,7 +294,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-01: `_shutdown_requested` Should Be `threading.Event`
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S08
 - **Found By:** Python Expert
 
@@ -306,7 +306,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-02: No stdout/stderr Separation Convention
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, S17, all CLI commands
 - **Found By:** Agent/CLI Expert
 
@@ -318,7 +318,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-03: Config Reload Mechanism Contradictory
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S17, S08
 - **Found By:** Agent/CLI Expert, Project Manager
 
@@ -330,7 +330,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-04: USD Budget Guards Useless for Local Models
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06a, S10
 - **Found By:** Agent/CLI Expert
 
@@ -342,7 +342,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-05: `litellm` Version Pin Too Broad
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01
 - **Found By:** Python Expert
 
@@ -354,7 +354,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-06: WAL Mode Cannot Be Tested with `:memory:` Databases
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S02
 - **Found By:** Python Expert
 
@@ -366,7 +366,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-07: FTS5 Match Threshold "0.8" Meaningless for BM25 Scores
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06
 - **Found By:** Requirements Analyst
 
@@ -378,7 +378,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-08: S12 Q&A Persistence Schema Underspecified
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S12
 - **Found By:** Requirements Analyst
 
@@ -390,7 +390,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-09: S20 Priority vs. S08 FIFO Ordering Interaction Unspecified
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S08, S20
 - **Found By:** Requirements Analyst
 
@@ -402,7 +402,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-10: Retry Needs Re-Queue, Not Blocking Sleep
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S09, S08
 - **Found By:** Python Expert
 
@@ -414,7 +414,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-11: Watchdog Observer Thread Crash Goes Undetected
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S08
 - **Found By:** Agent/CLI Expert
 
@@ -426,7 +426,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-12: Converter Protocol Needs Construction-Time Dependency Injection
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S03
 - **Found By:** Software Architect
 
@@ -438,7 +438,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-13: S13 Summary Misleading — Says "LLM Sweeps" but v1 Is Deterministic
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S13
 - **Found By:** Requirements Analyst
 
@@ -450,7 +450,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-14: `~30` Article Threshold in S07 Is Untestable
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S07
 - **Found By:** Requirements Analyst
 
@@ -462,7 +462,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### M-15: Requirements.md Lists `pandas` and `nbconvert` but Specs Use `csv`/`nbformat`
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** `docs/requirements.md`
 - **Found By:** Software Architect
 
@@ -478,7 +478,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-01: `AgentResult.relationships` Redundant with Wikilink Extraction
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06, S07
 - **Found By:** Agent/CLI Expert
 
@@ -490,7 +490,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-02: Add `slots=True` to High-Frequency Dataclasses
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, S02, S06, S06a
 - **Found By:** Python Expert
 
@@ -500,7 +500,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-03: Use `charset-normalizer` Over `chardet`
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01, S03
 - **Found By:** Python Expert
 
@@ -510,7 +510,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-04: Add `pytest-timeout` to Dev Dependencies
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S01
 - **Found By:** Python Expert
 
@@ -520,7 +520,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-05: Type `metadata: dict[str, Any]` Not Bare `dict`
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S03
 - **Found By:** Python Expert
 
@@ -530,7 +530,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-06: Add `--json` Flag to Read Commands
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S11, S17, S08
 - **Found By:** Agent/CLI Expert
 
@@ -540,7 +540,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-07: `os.unlink` in `atomic_write` Except Block Needs Guard
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S07
 - **Found By:** Python Expert
 
@@ -550,7 +550,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-08: Consider ADR for Provenance Dual-Authority Model
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S02
 - **Found By:** Software Architect
 
@@ -562,7 +562,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-09: Consider ADR for Agent Tool-Call-Only Output Constraint
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S06
 - **Found By:** Software Architect
 
@@ -574,7 +574,7 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 ### L-10: Add Pipeline Integration Test Milestone
 
-- **Status:** [ ] Open
+- **Status:** [x] Done
 - **Affected Specs:** S08, CLAUDE.md
 - **Found By:** Project Manager
 
@@ -588,11 +588,11 @@ S03 Tier 3: deferred to Phase 2 (needs S06a)
 
 | ADR | Topic | Triggered By | Status |
 |-----|-------|-------------|--------|
-| ADR-016 | Provenance dual-authority model (SQLite + YAML frontmatter) | L-08 | [ ] Open |
-| ADR-017 | `nbformat`/`csv` over `nbconvert`/`pandas` (dependency minimization) | M-15 | [ ] Open |
-| ADR-018 | Agent tool-call-only output constraint | L-09 | [ ] Open |
-| ADR-019 | Shared pipeline factory pattern | C-01 | [ ] Open |
-| ADR-020 | `done → pending` state transition for modified files | C-06 | [ ] Open |
+| ADR-016 | Provenance dual-authority model (SQLite + YAML frontmatter) | L-08 | [x] Done |
+| ADR-017 | `nbformat`/`csv` over `nbconvert`/`pandas` (dependency minimization) | M-15 | [x] Done |
+| ADR-018 | Agent tool-call-only output constraint | L-09 | [x] Done |
+| ADR-019 | Shared pipeline factory pattern | C-01 | [x] Done |
+| ADR-020 | `done → pending` state transition for modified files | C-06 | [x] Done |
 
 ---
 

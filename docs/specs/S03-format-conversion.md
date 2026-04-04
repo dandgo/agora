@@ -36,13 +36,28 @@ from typing import Protocol
 class ConversionResult:
     """Output of a format converter."""
     content: str          # markdown text
-    metadata: dict        # extracted metadata (title, author, page count, etc.)
+    metadata: dict[str, Any]  # extracted metadata (title, author, page count, etc.)
     warnings: list[str]   # non-fatal issues encountered during conversion
 
 class Converter(Protocol):
     def convert(self, path: Path) -> ConversionResult: ...
     def supported_extensions(self) -> set[str]: ...
 ```
+
+**Initialization pattern:** Converters that require external dependencies (e.g., `VisionConverter` needs `LLMClient`) receive them at construction time, not at call time. The converter registry initializes each converter with its dependencies:
+
+```python
+# Registry initialization (at pipeline startup)
+llm_client = LLMClient(config.llm)  # from S06a
+CONVERTER_REGISTRY = {
+    ".md": MarkdownConverter(),
+    ".pdf": PDFConverter(),
+    ".png": VisionConverter(llm_client=llm_client),
+    # ... etc
+}
+```
+
+The `Converter` protocol's `convert(path)` method signature is unchanged — dependencies are injected at construction, not at call time. This keeps the protocol simple while supporting converters with external dependencies.
 
 ### Converter Registry
 
@@ -108,6 +123,8 @@ Describe this image in detail. Extract:
 Format your response as markdown with a heading and structured sections.
 ```
 
+**Phase dependency:** Tier 3 (Vision) requires S06a's `LLMClient` for LLM calls. Since S06a is Phase 2, Tier 3 cannot be fully implemented in Phase 1. During Phase 1, implement the `VisionConverter` class with the correct interface but skip the LLM call — return a placeholder `ConversionResult` with `content = "[Vision conversion deferred — requires S06a LLMClient]"` and a warning. The actual LLM integration is completed when S06a is available.
+
 **Tier 4 — Future** (not implemented in v1):
 
 `.epub`, git repos, audio. The converter registry pattern makes future additions a single-file change: implement `Converter`, register extensions.
@@ -144,6 +161,17 @@ The `ConversionResult` returned by any converter is the input to S06 (ReAct Agen
 - `content`: normalized markdown string (no frontmatter — that's the agent's job)
 - `metadata`: dict with converter-extracted info (varies by format — title, author, page count, dimensions, etc.)
 - `warnings`: list of non-fatal issues (e.g., "3 pages had no extractable text")
+
+### Sidecar Metadata Hook
+
+S20 defines optional `.meta.yaml` sidecar files that provide hints to the agent. The conversion pipeline includes a sidecar loading hook:
+
+1. After format conversion completes, check for `<raw_file_path>.meta.yaml` alongside the raw file.
+2. If found, parse the YAML and merge its fields into `ConversionResult.metadata`.
+3. If the YAML is malformed, log a warning and continue without sidecar data.
+4. If not found, `ConversionResult.metadata` contains only converter-extracted info.
+
+This hook is the integration point for S20. The sidecar schema and field semantics are defined in S20; S03 only handles loading and merging into `metadata`.
 
 ## Acceptance Criteria
 

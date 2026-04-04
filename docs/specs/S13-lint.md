@@ -2,7 +2,7 @@
 
 ## Summary
 
-Implement `agora lint` — periodic LLM sweeps that detect cross-article inconsistencies, discover missing cross-references, validate link integrity, impute missing data, and suggest follow-up questions. Also flags categories with fewer than 2 articles for potential merge.
+Implement `agora lint` — deterministic rule-based checks that validate link integrity, detect orphan articles, flag empty categories, verify frontmatter completeness, and clean stale backlinks. V1 uses 5 fixed rules with no LLM calls (see ADR-013). LLM-powered rules (contradiction detection, missing cross-references, knowledge gap suggestions) are deferred to v2.
 
 ## Requirements Covered
 

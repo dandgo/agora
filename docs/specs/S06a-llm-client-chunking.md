@@ -89,6 +89,8 @@ class LLMResponse:
 
 **Cost estimation**: uses `litellm.completion_cost()` post-call for actual cost. Local models (Ollama, LM Studio) return `0.0`. Pre-call estimation uses input token count only (output is unknowable a priori) — this is the conservative estimate used by S10 budget guards.
 
+**Local model limitation:** Since local models (Ollama, LM Studio) return `$0.0` for cost, USD-based budget guards (`daily_max_usd`, `session_max_usd`) are ineffective. Token-based daily/session caps (`daily_max_tokens`, `session_max_tokens`) provide guardrails for local model users. S10 enforces both USD and token caps.
+
 **Error classification**: the client catches `litellm` exceptions and classifies them for S09:
 
 | Exception | Classification | Behavior |
@@ -102,6 +104,8 @@ class LLMResponse:
 | `NotFoundError` (model) | Permanent | Fail immediately |
 | `ContextWindowExceededError` | Permanent | Re-chunk and retry (see chunking) |
 | All other exceptions | Permanent | Fail immediately, log full traceback |
+
+**Error taxonomy:** The transient/permanent classification above uses a shared `ErrorClassification` enum defined in the error handling module (S09). S06a classifies and tags `litellm` exceptions; S09 provides the retry logic and dead-letter handling. See H-09 resolution in the experts review for the dependency structure.
 
 ### Chunking Engine
 
@@ -137,8 +141,8 @@ def select_strategy(doc: ConversionResult, chunk_size: int) -> Strategy:
 |----------|--------------|-----------|
 | **Single-pass** | `token_count <= chunk_size` | No splitting. Send entire document to agent. |
 | **Context-aware chunking** | Always applied within other strategies | Split on paragraph boundaries, respecting heading hierarchy. Never break mid-sentence. Each chunk includes a header with document title and chunk position (`[chunk 3/7]`). |
-| **Map-reduce** | `token_count > chunk_size` AND no heading structure (depth < 2) | Split into chunks of `chunk_size`. Process each chunk independently through the agent. Aggregate results: merge `AgentResult` lists, deduplicate articles by slug. Final pass: agent reviews merged results for consistency. Total iterations: N chunks + 1 aggregation. |
-| **Hierarchical summarization** | `token_count > chunk_size` AND has heading structure (depth >= 2) | Split by top-level headings. Summarize each section independently. Feed summaries + section content to agent in a second pass for full article generation. Preserves document structure. Total iterations: N sections + 1 synthesis. |
+| **Map-reduce** | `token_count > chunk_size` AND no heading structure (depth < 2) | Split into chunks of `chunk_size`. Process each chunk independently through the agent. **Aggregation pass**: receives only article summaries (title, slug, one-line description) from each chunk — not full article text. The agent reviews summaries, merges duplicates by slug, and produces the final `AgentResult`. If summaries exceed `chunk_size`, apply recursive summarization. Total iterations: N chunks + 1 aggregation. |
+| **Hierarchical summarization** | `token_count > chunk_size` AND has heading structure (depth >= 2) | Split by top-level headings. Summarize each section independently (one LLM call per section producing a summary paragraph). **Synthesis pass**: receives all section summaries (not full section content) for final article generation. If summaries exceed `chunk_size`, apply recursive summarization. Preserves document structure. Total iterations: N sections + 1 synthesis. |
 
 **Chunk boundary rules:**
 1. Never split mid-sentence (find nearest sentence boundary: `.`, `!`, `?` followed by whitespace)
@@ -146,6 +150,8 @@ def select_strategy(doc: ConversionResult, chunk_size: int) -> Strategy:
 3. Prefer splitting at heading boundaries (`# `, `## `, etc.)
 4. Each chunk includes overlap of the last 100 tokens from the previous chunk for continuity
 5. Each chunk is prefixed with: `[Document: {title}, Chunk {n}/{total}]`
+
+**Re-chunk depth limit:** If a `ContextWindowExceededError` occurs during processing, the chunking engine re-chunks with a smaller `chunk_size` (halved). Maximum re-chunk depth: **2**. If re-chunking at depth 2 still triggers `ContextWindowExceededError`, the file is classified as a permanent error (too large or too complex for the current model's context window).
 
 **`has_heading_structure()`**: returns `True` if the document has at least 3 headings at depth >= 2 (`##` or deeper). This is a simple regex count, not an LLM call.
 

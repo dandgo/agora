@@ -45,7 +45,7 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 - **Queue** (file list to process): Protected by `threading.Lock` or `queue.Queue` (thread-safe collection)
 - **Current file state** (what's being processed): Shared state with minimal critical sections
 - **SQLite connection**: Daemon holds single long-lived connection (S02), no per-thread connections
-- **Shutdown flag** (`_shutdown_requested`): Simple `bool`, read by main loop, written by signal handlers
+- **Shutdown flag** (`_shutdown`): `threading.Event`, set by signal handlers, checked via `_shutdown.is_set()` in main loop. Provides `.wait(timeout)` for efficient polling.
 
 **Interaction between components:**
 
@@ -65,9 +65,9 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 
 **Daemonization mechanism** (use one, in order of preference):
 
-1. **`python-daemon` library** (recommended): Handles cross-platform daemonization, signal handling, working directory, umask. Import and use: `daemon.DaemonContext()`.
-2. **Fallback to manual fork** (if `python-daemon` unavailable): Double-fork pattern on Unix (fork → setsid → fork again), with stdout/stderr redirected. Windows does not support fork — use `python-daemon` or subprocess.
-3. **`--foreground` only** (last resort): If daemonization is not available, run in foreground only. User can use `nohup`, systemd, or other tools.
+1. **Manual double-fork** (Unix): Fork → setsid → fork again, redirect stdout/stderr to log file. This is ~20 lines of code and avoids the `python-daemon` dependency (which is Unix-only and largely unmaintained).
+2. **`--foreground` mode** (all platforms): Run in the current process, log to stderr. User can background with `nohup`, `systemd`, `launchd`, or similar.
+3. **Windows**: Only `--foreground` mode is supported. The `agora start` command without `--foreground` exits with an error on Windows: "Daemonization not supported on Windows. Use --foreground."
 
 **On `agora start` (without `--foreground`):**
 
@@ -147,6 +147,12 @@ on_modified(path):
 
 **Debounce buffer**: Simple dict `{path: timestamp}`. Entries expire after 2 seconds or after hash computation succeeds.
 
+**Watchdog health check:** The main loop checks `observer.is_alive()` once per processing cycle (between files). If the observer thread has died (unhandled exception), log at CRITICAL level and attempt to restart the observer. If restart fails, initiate graceful shutdown — the daemon cannot detect new files without the observer.
+
+### Config Reload
+
+The daemon re-reads `.agora/settings.json` before processing each file. This allows `agora config set` to take effect without restarting the daemon. The reload is lightweight (read + parse one JSON file) and happens at most once per file processing cycle. If the config file is missing or malformed, the daemon logs a warning and continues with the previous config.
+
 ### Pipeline Orchestration (Call Graph)
 
 **S08 is the owner of the end-to-end ingest pipeline orchestration.** Below is the exact sequence executed for each file, with the spec responsible for each step:
@@ -184,25 +190,17 @@ on_modified(path):
 └──────────────────────┬──────────────────────────────────┘
                        ↓
 ┌─────────────────────────────────────────────────────────┐
-│ S06: Run ReAct agent on chunk(s)                       │
+│ S06 + S07: Run ReAct agent on chunk(s)                 │
 │      Input: ConversionResult (or chunks thereof)       │
+│      Agent tool calls (write_article, update_index)    │
+│      delegate to S07 WikiWriter immediately per call.  │
+│      S07 writes are interleaved with S06 execution:    │
+│      - Write article .md files (atomic)                │
+│      - Update _index.md, _categories.md                │
+│      - Update backlinks in related articles            │
+│      - Update FTS index (search_fts)                   │
 │      Output: AgentResult (articles, relationships)     │
 │      On failure: S09 error handler (retry or fail)     │
-└──────────────────────┬──────────────────────────────────┘
-                       ↓
-┌─────────────────────────────────────────────────────────┐
-│ S07: Write articles to wiki                            │
-│      - Write article .md files                         │
-│      - Update _index.md                                │
-│      - Update _categories.md                           │
-│      - Update backlinks in related articles            │
-│      - All writes are atomic (temp + rename, S09)      │
-└──────────────────────┬──────────────────────────────────┘
-                       ↓
-┌─────────────────────────────────────────────────────────┐
-│ S11: Update FTS index                                   │
-│      For each article written/updated: insert or update │
-│      search_fts (owned by S02, populated by S07)       │
 └──────────────────────┬──────────────────────────────────┘
                        ↓
 ┌─────────────────────────────────────────────────────────┐
@@ -221,7 +219,7 @@ on_modified(path):
 **On any error:**
 - S09 (Error Handling) decides: transient (retry with backoff) or permanent (mark failed, record error)
 - If permanent: file state set to `failed` with error message
-- If transient: file state set back to `pending`, will be retried later
+- If transient: file re-queued with `retry_after` timestamp (current time + backoff delay from S09). Main loop skips files whose `retry_after` is in the future. This avoids blocking the daemon during backoff — other files continue processing.
 - File lock is released
 
 **Ownership clarification:**
@@ -250,16 +248,17 @@ on_modified(path):
 - [ ] **Concurrency model**: Synchronous main loop + background watchdog thread
 - [ ] **Main event loop**: Sequential FIFO processing of files; no async/await
 - [ ] **Watchdog integration**: `watchdog.Observer` runs in background thread (library-managed); enqueues files without blocking main loop
-- [ ] **Thread safety**: File queue protected by `threading.Lock` or `queue.Queue`; shutdown flag is simple `bool` read by main loop
+- [ ] **Thread safety**: File queue uses `queue.Queue` (thread-safe with blocking `.get(timeout=N)`); shutdown flag is `threading.Event` (set by signal handler, checked via `.is_set()`)
 - [ ] **Signal handlers**: SIGTERM, SIGINT, SIGHUP registered via `signal.signal()` to set `_shutdown_requested` flag. **Note**: `signal.signal()` handlers run on main thread only. If main thread is blocked on `litellm.completion()`, signal is deferred until that call returns. This is acceptable — "finish current file" semantics mean the signal waits for the current LLM call to complete naturally.
 - [ ] **Graceful shutdown**: Main loop checks `_shutdown_requested` between files; finishes current file before exit
-- [ ] **Daemonization**: `python-daemon` library preferred; manual fork fallback; `--foreground` only mode if needed
+- [ ] **Daemonization**: Manual double-fork on Unix; `--foreground` mode on all platforms; Windows exits with error if `--foreground` not specified
 - [ ] **PID file at `.agora/daemon.pid`**: Stored atomically (temp + rename); checked on startup for already-running daemon
 - [ ] **Stale PID handling**: If PID file exists but process not running, remove PID file and continue
 - [ ] **PID verification**: Use `os.kill(pid, 0)` (test existence without signaling)
 - [ ] **Working directory**: Daemon changes to project root on startup
 - [ ] **I/O redirection**: stdout/stderr → `.agora/daemon.log`, stdin → `/dev/null` (configurable log path)
 - [ ] **Config changes**: Add `daemon.pid_file` and `log_path` as optional config keys (default paths: `.agora/daemon.pid`, `.agora/daemon.log`)
+- [ ] **JSON output**: `agora status --json` outputs machine-readable JSON to stdout (PID, queue size, uptime, last file)
 - [ ] `agora start` daemonizes the process (background)
 - [ ] `agora start --foreground` runs in foreground with stdout logging (no PID file, log to stderr, no daemonization)
 - [ ] **`agora stop` workflow**:
@@ -284,11 +283,11 @@ on_modified(path):
   - Queue ordered FIFO by `mtime`
   - Drain catch-up queue, then enter main event loop
 - [ ] `watchdog` monitors `raw/` for new/changed files, enqueues them immediately (async to main loop)
-- [ ] Processing order: sequential FIFO by `mtime` (catch-up queue, then watch-mode queue)
+- [ ] Processing order: priority first (high > normal > low, from S20 sidecar `priority` field; default `normal`), then FIFO by `mtime` within same priority level. Catch-up queue drained before watch-mode queue.
 - [ ] Daemon holds file lock during writes (S04)
 - [ ] Daemon pauses (not exits) on budget exhaustion (FR-16 — enforced by S10)
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
-- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through FTS update. Exact sequence: acquire lock → set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent (S06) → write wiki (S07) → update FTS (S11) → record metrics (S02) → release lock
+- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through metrics recording. Exact sequence: acquire lock → set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent+wiki writes (S06+S07, interleaved) → record metrics (S02) → release lock
 - [ ] **Error handling integration**: On any error, S09 classifies and decides (retry or fail); file state set accordingly
 - [ ] **Startup sequence** documented with correct ordering: init SQLite → register signals → **start watchdog BEFORE catch-up scan** → catch-up scan → enter main loop
 - [ ] **Watchdog debouncing**: Multiple events per file coalesced into single queue entry

@@ -15,7 +15,7 @@ Implement retry with exponential backoff for transient LLM failures, dead-letter
 
 - **S01** — config for `max_retries`, `retry_backoff_base_seconds`, `health_check_interval_seconds`
 - **S02** — SQLite state for retry count and error tracking
-- **S08** — daemon lifecycle (error handling integrates into the processing loop)
+- **S08** — daemon lifecycle (error handling integrates into the processing loop). **Note**: The `ErrorClassification` enum and exception hierarchy are standalone types with no dependencies — they can be defined before S08. S09's retry logic and dead-letter handling integrate into S08's processing loop.
 
 ## Design References
 
@@ -23,11 +23,50 @@ Implement retry with exponential backoff for transient LLM failures, dead-letter
 - **Offline Resilience**: `docs/requirements.md` — Offline Resilience section
 - **SQLite State Schema**: `docs/requirements.md` — `files` table (`retries`, `error`, `status`)
 
+## Architecture
+
+### Exception Hierarchy
+
+All Agora-specific exceptions derive from a common base class. This decouples error handling from library internals (`litellm`, `watchdog`, `sqlite3`).
+
+```python
+class AgoraError(Exception):
+    """Base exception for all Agora errors."""
+
+class TransientError(AgoraError):
+    """Retriable error (network, rate limit, server unavailable)."""
+
+class PermanentError(AgoraError):
+    """Non-retriable error (auth, bad request, corrupt file)."""
+
+class BudgetExhaustedError(AgoraError):
+    """Token or cost budget exceeded. Daemon pauses, does not fail."""
+
+class ConfigError(AgoraError):
+    """Invalid or missing configuration."""
+
+class DaemonError(AgoraError):
+    """Daemon lifecycle error (already running, not running, failed to start)."""
+```
+
+**Error classification enum** (shared across S06a, S09, S03):
+
+```python
+from enum import Enum
+
+class ErrorClassification(Enum):
+    TRANSIENT = "transient"   # Retry with backoff
+    PERMANENT = "permanent"   # Fail immediately
+    BUDGET = "budget"         # Pause daemon, do not fail individual file
+```
+
+S06a classifies `litellm` exceptions using this enum. S09 acts on the classification (retry logic, dead-letter handling). S03 uses `PERMANENT` for corrupt files and encoding failures. This shared taxonomy breaks the circular dependency between S06a → S09 → S08.
+
 ## Acceptance Criteria
 
 - [ ] Exponential backoff: delay = `retry_backoff_base_seconds` * 2^attempt (configurable base, default: 2s)
 - [ ] Max retries configurable (default: 3)
-- [ ] On transient LLM failure: increment `retries`, update `error`, keep status `pending`
+- [ ] On transient LLM failure: increment `retries`, update `error`, set `retry_after` timestamp (current time + backoff delay), keep status `pending`. Main loop (S08) skips files whose `retry_after` is in the future — other files continue processing without blocking.
 - [ ] On max retries exhausted: move file to `raw/_failed/`, write error log alongside, set status `failed`
 - [ ] `raw/_failed/` directory auto-created if needed
 - [ ] **Offline resilience**:
@@ -42,7 +81,7 @@ Implement retry with exponential backoff for transient LLM failures, dead-letter
   - Network mount unavailable (`errno.ESTALE`, `errno.EIO`): treat as transient if wiki path is on a network mount; retry after health check
   - `os.replace()` failure: temp file cleaned up (S07 handles this), file marked `failed`
   - Permission denied (`errno.EACCES`): permanent failure, log and mark `failed`
-- [ ] **Note on S09 dependency**: S09 depends on S08 (daemon lifecycle) — S08 must be implemented first. S09 integrates into S08's processing loop. Build order: S08 → S09.
+- [ ] **Dependency note**: S09's exception hierarchy and `ErrorClassification` enum are standalone types (no dependencies on S08). S09's retry logic and dead-letter handling integrate into S08's processing loop. Build order: exception types first (can be built anytime after S01), then retry/dead-letter integration after S08.
 - [ ] Tests: unit tests for backoff calculation, retry logic, dead-letter move, health-check polling
 - [ ] Tests: unit tests for filesystem error classification (disk full, permission denied, network mount)
 

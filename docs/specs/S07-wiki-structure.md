@@ -36,7 +36,7 @@ Implement the wiki output layer: article creation with YAML frontmatter, bidirec
 
 1. **Agent (S06)** produces article content. Wikilinks are the agent's semantic decisions (e.g., "this concept links to that one"). The agent's output is the authoritative source of which articles are related.
 
-2. **Wiki writer (S07)** receives the agent's article and deterministically:
+2. **Wiki writer (S07)** is called immediately during the agent's ReAct loop (per tool call, not batched post-loop) and deterministically:
    - Extracts all `[[wikilink]]` from the body
    - Resolves each wikilink to an actual article path (or marks as new)
    - For each valid wikilink, updates the target article's `related` field
@@ -76,6 +76,7 @@ Implement the wiki output layer: article creation with YAML frontmatter, bidirec
 All wiki file writes (articles, `_index.md`, `_categories.md`) use this pattern:
 
 ```python
+import contextlib
 import os
 import tempfile
 from pathlib import Path
@@ -89,7 +90,7 @@ def atomic_write(target: Path, content: str) -> None:
         suffix=".tmp"
     )
     try:
-        with os.fdopen(fd, 'w') as f:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())  # Durability: ensure data hits disk
@@ -97,7 +98,8 @@ def atomic_write(target: Path, content: str) -> None:
         os.replace(tmp_path, target)
     except Exception:
         # Clean up temp file on failure
-        os.unlink(tmp_path)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp_path)
         raise
 ```
 
@@ -108,6 +110,24 @@ def atomic_write(target: Path, content: str) -> None:
 - On failure: temp file cleaned up, target file unchanged
 
 **Shared utility:** S07 provides `atomic_write()` as a public function. S13 (lint), S14 (retract), S15 (archive) reuse it for their wiki modifications. This is the single implementation of NFR-09.
+
+### WikiWriter Protocol
+
+S07 defines a `WikiWriter` protocol that encapsulates all wiki write operations. This is the interface consumed by S06's tool execution and implemented by S16's `DryRunWriter` for preview mode.
+
+```python
+from typing import Protocol
+from pathlib import Path
+
+class WikiWriter(Protocol):
+    def write_article(self, path: Path, frontmatter: dict, body: str) -> WriteResult: ...
+    def update_index(self, entries: list[IndexEntry]) -> WriteResult: ...
+    def update_categories(self, categories: list[str]) -> None: ...
+    def update_backlinks(self, article_path: Path, wikilinks: list[str]) -> None: ...
+    def update_fts(self, article_path: Path, title: str, tags: str, categories: str, body: str) -> None: ...
+```
+
+The default implementation (`FileSystemWikiWriter`) uses `atomic_write()` for all file operations. S16's `DryRunWriter` implements the same protocol but logs planned writes instead of executing them (see ADR-015).
 
 ### Cross-File Write Ordering
 
@@ -146,7 +166,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] **Separation of concerns**: agent decides which articles to link to (LLM); S07 implements the linking deterministically
 - [ ] `_index.md` auto-maintained: recent additions (last 20), by-category listings with summaries
 - [ ] `_categories.md` maintained as hierarchical taxonomy (e.g., "Concepts > AI > LLMs")
-- [ ] Categories exceeding ~30 articles spill into sub-indexes (`_cat_<category>.md`)
+- [ ] Categories exceeding 30 articles spill into sub-indexes (`_cat_<category>.md`)
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
 - [ ] `agora init` seeds categories from `categories.seed` config
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.

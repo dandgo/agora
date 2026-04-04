@@ -41,6 +41,35 @@ Implement the SQLite database at `.agora/state.db` with the `files`, `metrics`, 
 - **Initialization pattern**: Use a context manager (e.g., `contextlib.contextmanager`) or singleton pattern to ensure pragmas are set atomically before creating tables. Guarantee that schema version is checked on every new connection (CLI) and once on daemon startup.
 - **Thread safety for daemon connection**: Main thread owns the connection; background threads (watchdog) only read via `SELECT` queries that don't require transaction control. No concurrent writes from multiple threads (only the main loop writes).
 
+### Connection Factory
+
+All database connections are created through a single factory function that applies pragmas atomically:
+
+```python
+def get_connection(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
+    """Create a database connection with all pragmas applied.
+    
+    Args:
+        path: Path to the SQLite database file.
+        read_only: If True, open in read-only mode (for CLI commands).
+    
+    Returns:
+        Connection with WAL, synchronous, busy_timeout, foreign_keys,
+        temp_store pragmas applied and row_factory set to sqlite3.Row.
+    """
+    uri = f"file:{path}{'?mode=ro' if read_only else ''}"
+    conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA temp_store=MEMORY")
+    return conn
+```
+
+**All call sites** (daemon startup, CLI commands, tests) must use `get_connection()` — never raw `sqlite3.connect()`. This prevents pragma divergence across the codebase.
+
 **WAL mode details:**
 
 - WAL creates two ancillary files: `state.db-wal` and `state.db-shm` (checkpoint and shared memory)
@@ -133,6 +162,8 @@ File processing follows this state machine:
    processing
     ↙       ↘
   done    failed
+
+  done → pending (hash mismatch: file modified since last processing)
 ```
 
 **Transitions:**
@@ -141,6 +172,7 @@ File processing follows this state machine:
 - `processing` → `done`: File was fully processed. One or more articles written, FTS updated, metrics recorded.
 - `processing` → `failed`: Permanent or final error. Error reason stored in `error` field. File does not auto-retry.
 - `failed` (no transition): Stays failed unless manually reset
+- `done` → `pending`: File content has changed (SHA-256 hash mismatch detected during catch-up scan or watch-mode). This is not a "reverse" transition — it represents new content arriving at the same path. The file is re-queued for processing.
 
 **State visibility:**
 
@@ -211,9 +243,11 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] **Foreign keys enforced**: `PRAGMA foreign_keys=ON`
 - [ ] **Schema versioning**: `_meta` table stores `schema_version=1`; checked on each new connection
 - [ ] **Connection management**: Daemon uses single long-lived connection; CLI commands use short-lived read-only connections
+- [ ] **Test fixtures**: `state_db` fixture uses in-memory SQLite (no WAL) for unit tests; `state_db_wal` fixture uses file-backed SQLite in temp directory (with WAL) for integration tests. WAL mode is not supported for `:memory:` databases.
 - [ ] **check_same_thread=False**: Daemon connection initialized with `check_same_thread=False` to allow background watchdog thread to read database
 - [ ] **Context manager pattern**: Connection initialization uses context manager for cleanup and pragma atomicity
 - [ ] **Pragmas applied before schema creation**: All initialization pragmas set atomically before DDL (temp table test ensures order)
+- [ ] **Connection factory**: `get_connection(path, read_only)` function applies all pragmas and sets `row_factory = sqlite3.Row`. All call sites use this factory — no direct `sqlite3.connect()`.
 - [ ] **Schema version checked on every connection**: CLI commands verify schema version on open; daemon checks once at startup
 - [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `created_at`, `updated_at`
 - [ ] `metrics` table: `id`, `file_id` (FK), `tokens_input`, `tokens_output`, `estimated_cost_usd`, `processing_time_ms`, `articles_created`, `articles_updated`, `timestamp`
@@ -221,7 +255,7 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] `search_fts` FTS5 virtual table: `article_path` (UNINDEXED), `title`, `tags`, `categories`, `body` (tokenizer: `porter unicode61`)
 - [ ] Indexes on: `files(sha256)`, `files(status)`, `metrics(file_id)`, `budgets(scope, window_start)`
 - [ ] SHA-256 hashing utility: compute hash for any file path using `hashlib.sha256()` with 64KB chunks
-- [ ] State transitions enforced: `pending` → `processing` → `done`/`failed` (no reverse transitions)
+- [ ] State transitions enforced: `pending` → `processing` → `done`/`failed`; plus `done` → `pending` on hash mismatch (file modified)
 - [ ] Duplicate detection: same hash across any path is identified; first occurrence processed, subsequent skipped
 - [ ] WAL file management: `.db-wal` and `.db-shm` created on same filesystem as `.db`
 - [ ] Optional WAL checkpoint: `PRAGMA wal_checkpoint(RESTART)` available for daemon cleanup (not mandatory in v1)

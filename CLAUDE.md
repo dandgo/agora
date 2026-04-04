@@ -25,7 +25,13 @@ Cross-cutting concerns (testing FR-18, security NFR-12, atomic writes NFR-09) ar
 
 ## Build Sequence
 
-**Phase 1 is fully parallelizable** (all 5 specs are independent).
+**Phase 1 has S01 as root — S02-S05 are parallel after S01:**
+```
+Phase 0: S01 (Project Scaffolding — root, 1-2 days)
+Phase 1: S02, S04, S05 (parallel after S01)
+          S03 Tiers 1-2 (parallel, needs S02 for failure recording)
+          S03 Tier 3 (Vision): deferred to Phase 2 (needs S06a LLMClient)
+```
 
 **Phase 2 is a sequential critical path:**
 ```
@@ -37,13 +43,15 @@ S06a (LLM Client & Chunking)
                   └─→ S10 (Token Budgets) ← can run parallel after S08
 ```
 
-Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is strictly sequential**, taking ~7–8 person-weeks. Plan accordingly.
+Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is strictly sequential**, estimated at ~9–10 person-weeks. S06 (agent) is the highest-risk spec.
+
+**Integration test milestone**: After S07, before Phase 3 — run the full pipeline (S03 → S06a → S06 → S07 → S02) end-to-end with mock LLM to validate interfaces.
 
 ## Architecture Decisions
 
 Architecture Decision Records live in `docs/architecture/decisions/`. Each ADR documents a significant technical decision with context, rationale, and consequences. See `docs/architecture/decisions/CLAUDE.md` for the full index.
 
-Key decisions: LLM client split from agent (ADR-001), SQLite WAL mode (ADR-002), synchronous daemon with watchdog thread (ADR-003), pipeline orchestration in daemon (ADR-004), deterministic backlinks (ADR-005), filelock library (ADR-006), atomic writes (ADR-007), no cross-file atomicity (ADR-008), model fallback strategy (ADR-009).
+Key decisions: LLM client split from agent (ADR-001), SQLite WAL mode (ADR-002), synchronous daemon with watchdog thread (ADR-003), pipeline orchestration in daemon (ADR-004), deterministic backlinks (ADR-005), filelock library (ADR-006), atomic writes (ADR-007), no cross-file atomicity (ADR-008), model fallback strategy (ADR-009), provenance dual-authority (ADR-016), shared pipeline factory (ADR-019), done-to-pending transition (ADR-020).
 
 **When making architectural decisions, record them as a new ADR** in `docs/architecture/decisions/` following the existing format and update the `CLAUDE.md` index there.
 
@@ -87,7 +95,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 - `docs/requirements.md` — full requirements document with FRs, NFRs, and design details
 - `docs/specs/` — 22 implementation specs organized in 4 phases (see `docs/specs/CLAUDE.md`)
-- `docs/architecture/decisions/` — 15 ADRs (see `docs/architecture/decisions/CLAUDE.md`)
+- `docs/architecture/decisions/` — 20 ADRs (see `docs/architecture/decisions/CLAUDE.md`)
 
 ## CLI Entry Points
 

@@ -38,9 +38,18 @@ The agent operates through a fixed set of tools. Each tool has a typed signature
 | `read_article` | `(path: str) -> ArticleContent` | Frontmatter + body of a wiki article | Return error message; agent decides whether to skip or retry |
 | `search_wiki` | `(query: str, limit: int = 10) -> list[SearchResult]` | FTS5 results: path, title, snippet, score | Return empty list (no matches is valid) |
 | `list_articles` | `(category: str \| None = None) -> list[ArticleSummary]` | Article paths + titles, optionally filtered by category | Return empty list |
-| `write_article` | `(path: str, frontmatter: dict, body: str) -> WriteResult` | Confirmation with path written | Fatal for this file — escalate to error handler (S09) |
+| `write_article` | `(path: str, frontmatter: dict, body: str) -> WriteResult` | Confirmation with path written. Delegates to S07 WikiWriter — write happens immediately during agent loop (not batched). | Fatal for this file — escalate to error handler (S09) |
 | `update_index` | `(entries: list[IndexEntry]) -> WriteResult` | Confirmation that `_index.md` and `_categories.md` updated | Fatal for this file — escalate to error handler |
 | `finish` | `(summary: AgentResult) -> None` | Terminates the ReAct loop | N/A |
+
+**Write semantics:** The `write_article` and `update_index` tools perform **immediate writes** via S07's `WikiWriter` during the agent loop — they are not batched. This allows the agent's reflect step to verify that writes succeeded and that wikilinks resolve correctly. S08's pipeline diagram shows S07 writes as interleaved with S06 execution, not as a separate sequential step.
+
+**Path validation:** The `write_article` tool validates the `path` parameter before writing:
+1. Path must be relative (no leading `/`)
+2. Path must start with `wiki/concepts/` or `wiki/sources/`
+3. Path must not contain `..` components
+4. Filename must match slug format: lowercase alphanumeric + hyphens, ending in `.md`
+5. Violations return a tool error (not a fatal error) — the agent can retry with a corrected path.
 
 **Data types:**
 
@@ -88,7 +97,7 @@ class AgentResult:
     articles_created: list[WriteResult]
     articles_updated: list[WriteResult]
     concepts_extracted: list[str]
-    relationships: list[tuple[str, str]]  # (source_article, target_article)
+    relationships: list[tuple[str, str]]  # (source_article, target_article) — informational only, used for metrics/logging. S07 extracts operational relationships from [[wikilinks]] (ADR-005).
     warnings: list[str]
 ```
 
@@ -112,14 +121,27 @@ The "reflect" phase after each "act" verifies:
 
 If reflection fails, the agent gets one retry with the validation error fed back as context. If it fails again, the article is written as-is with a `"validation_warning"` field in the `AgentResult`.
 
+### Conversation History Management
+
+The ReAct loop accumulates tool calls and results across iterations. Without management, history can exceed the context window.
+
+**Strategy: Sliding window with compressed observations**
+
+1. **System prompt + current user message**: Always retained in full.
+2. **Tool call history**: The last 3 iterations are retained verbatim. Earlier iterations are compressed to a single-line summary: `"[Turn N] Called {tool}({args_summary}) → {result_summary}"`.
+3. **Token cap**: Before each iteration, measure total conversation tokens via `litellm.token_counter()`. If total exceeds `available_tokens` (from S06a budget), compress the oldest uncompressed iteration. If still over budget after compressing all iterations, truncate `read_article` results to their first 500 tokens.
+4. **Index context**: `_index.md` and `_categories.md` content loaded at iteration 1 is retained throughout (not re-loaded).
+
+This ensures the agent always has recent context for reflection while staying within the model's context window.
+
 ### Article Matching Algorithm
 
 When the agent extracts a concept from raw content, it determines whether to create a new article or update an existing one:
 
 1. **Exact slug match**: slugify the concept title (`kebab-case`, lowercase, strip punctuation) and check if `wiki/concepts/<slug>.md` or `wiki/sources/<slug>.md` exists on disk.
 2. **Index title search**: search `_index.md` for the concept title (case-insensitive substring match).
-3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)` and check if the top result has a score above the **match threshold** (configurable, default `0.8`).
-4. **LLM confirmation**: if FTS returns a close match (score 0.5–0.8), ask the LLM: "Is concept X the same as existing article Y?" This costs one extra LLM call but prevents duplicate articles.
+3. **FTS fuzzy match**: call `search_wiki(concept_title, limit=3)`. Results are ranked by FTS5 BM25 score (more negative = better match). The top result is considered a match if its rank is below the **match threshold** (configurable, default rank `< -1.0`). Scores between -1.0 and -0.5 trigger LLM confirmation (step 4).
+4. **LLM confirmation**: if FTS returns a close match (rank between -1.0 and -0.5), ask the LLM: "Is concept X the same as existing article Y?" This costs one extra LLM call but prevents duplicate articles.
 5. **Create new**: if no match found at any step, create a new article.
 
 **Filename generation**: `kebab-case` slug of the title. Concept articles go to `wiki/concepts/<slug>.md`, source summaries to `wiki/sources/<slug>.md`. Collisions are resolved by appending a numeric suffix (`-2`, `-3`).
@@ -176,7 +198,7 @@ Raw content is always placed in the **user message** with delimiters, never in t
 - [ ] **Tool registry**: all 7 tools implemented with typed signatures per the tool registry table
 - [ ] **Stopping conditions**: `finish` tool, max 10 iterations (configurable), token budget check per iteration, fatal tool error exits loop
 - [ ] **Reflection step**: validates frontmatter fields, wikilink resolution, non-empty body, index consistency; one retry on validation failure
-- [ ] **Article matching**: 4-step algorithm (slug match → index search → FTS fuzzy → LLM confirmation) before creating new articles; match threshold configurable (default 0.8)
+- [ ] **Article matching**: 4-step algorithm (slug match → index search → FTS fuzzy → LLM confirmation) before creating new articles; match threshold configurable (default rank < -1.0; ambiguous range -1.0 to -0.5 triggers LLM confirmation)
 - [ ] **Filename generation**: `kebab-case` slug of title; concepts in `wiki/concepts/`, sources in `wiki/sources/`; numeric suffix for collisions
 - [ ] **Prompt structure**: fixed system prompt, user message template with `<input_content>` delimiters, tool-call-only output (no free-text)
 - [ ] **Output parsing**: agent uses LLM tool/function calling (via S06a `LLMClient`); malformed tool calls trigger a retry with error feedback; 2 consecutive parse failures → file marked `failed`

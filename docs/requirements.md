@@ -39,7 +39,7 @@ Sources --> raw/ --[ingest]--> [ReAct Agent] --[compile]--> wiki/ (.md)
 | Tier | Formats | Strategy |
 |------|---------|----------|
 | **1 — Native** | `.md`, `.txt`, `.html` | Direct read / HTML tag stripping |
-| **2 — Conversion** | `.pdf`, `.docx`, `.csv`, `.json`, `.ipynb` | Python libraries (`pypdf`, `python-docx`, `pandas`, `nbconvert`) |
+| **2 — Conversion** | `.pdf`, `.docx`, `.csv`, `.json`, `.ipynb` | Python libraries (`pypdf`, `python-docx`, `csv` stdlib, `nbformat`) |
 | **3 — Vision** | `.png`, `.jpg`, `.svg` | Vision LLM describes content, extracts concepts, maps to existing articles |
 | **4 — Future** | `.epub`, git repos, audio | Repos: extract README/docs. Audio: transcription |
 
@@ -195,7 +195,7 @@ Periodic LLM sweeps:
 | Language | Python |
 | LLM routing | `litellm` (LM Studio, Ollama, Anthropic, OpenAI, OpenRouter) |
 | File watching | `watchdog` |
-| Format conversion | `pypdf`, `beautifulsoup4`, `python-docx`, `pandas`, `nbconvert` |
+| Format conversion | `pypdf`, `beautifulsoup4`, `python-docx`, `csv` (stdlib), `nbformat` |
 | Viewer | Obsidian (or any markdown viewer) |
 | Agent framework | Custom ReAct implementation |
 | Install | `pip install` / `pipx install` |
@@ -449,7 +449,7 @@ Before entering watch mode, the daemon reconciles state:
 
 ### CLI/Daemon Write Coordination
 
-Write commands (`process`, `lint`, `retract`, `archive`) coordinate via advisory file lock (`<wiki_path>/.agora.lock`):
+Write commands (`process`, `lint`, `retract`, `archive`) coordinate via advisory file lock (`.agora/agora.lock`):
 - Daemon holds lock during writes; CLI blocks until release (configurable timeout)
 - CLI acquires lock directly if no daemon is running
 - Stale lock detection via PID stored in lock file
