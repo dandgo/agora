@@ -22,10 +22,10 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
-| CRITICAL | 10    | 7     | 3         |
+| CRITICAL | 10    | 8     | 2         |
 | MAJOR    | 34    | 11    | 23        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **22**| **51**    |
+| **Total**| **73**| **23**| **50**    |
 
 ---
 
@@ -50,7 +50,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| C-06   | No WAL mode specified. Daemon writes while CLI commands read — without `PRAGMA journal_mode=WAL`, this causes `SQLITE_BUSY` errors. The single most common SQLite pitfall in long-running Python processes. | S02 | Python, Architect | `[ ]` TODO |
+| C-06   | No WAL mode specified. Daemon writes while CLI commands read — without `PRAGMA journal_mode=WAL`, this causes `SQLITE_BUSY` errors. The single most common SQLite pitfall in long-running Python processes. | S02 | Python, Architect | `[x]` DONE |
 
 ### S08 — Daemon Lifecycle
 
