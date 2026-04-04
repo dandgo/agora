@@ -25,7 +25,7 @@ Extracted from S06 to reduce scope and enable independent testing of LLM integra
 
 ### LLM Client
 
-A thin wrapper around `litellm.completion()` that handles configuration, context window resolution, and response normalization.
+A thin wrapper around `litellm.completion()` that handles model selection, fallback strategy, configuration, context window resolution, and response normalization.
 
 ```python
 class LLMClient:
@@ -38,6 +38,7 @@ class LLMClient:
         messages: list[dict],
         tools: list[dict] | None = None,
         temperature: float = 0.0,
+        task: str | None = None,  # For task-specific model overrides
     ) -> LLMResponse: ...
 
     def complete_vision(
@@ -52,6 +53,18 @@ class LLMClient:
     @property
     def model_id(self) -> str: ...
 ```
+
+**Model selection strategy:**
+
+1. **Task-specific override**: If `task` parameter provided (e.g., `task="lint"`), check `config.tasks.<task>.model`. If set, use that model.
+2. **Primary model**: Otherwise, use `config.llm.model`.
+3. **Fallback on permanent error**: If the primary (or task-specific) model fails with a permanent error (`AuthenticationError`, `BadRequestError`, `NotFoundError`), try the next model in `config.llm.fallback_models`.
+4. **All models exhausted**: If all models in the fallback list fail, raise the original error (propagate to S09 error handler).
+
+**Vision model selection**:
+- Use `config.llm.vision_model` if set
+- Fall back to primary `config.llm.model` if not set
+- No fallback list for vision (assume if vision model is configured, it works)
 
 **Context window resolution chain** (checked once at init):
 
@@ -143,6 +156,10 @@ All token counting uses `litellm.token_counter(model, text)` for accuracy per mo
 ## Acceptance Criteria
 
 - [ ] `LLMClient` class wraps `litellm.completion()` with typed `LLMResponse` return
+- [ ] **Model selection**: `complete()` accepts optional `task` parameter; resolves to model via task override or primary model (S01)
+- [ ] **Fallback strategy**: On permanent error, try next model in `config.llm.fallback_models`; if all fail, raise original error
+- [ ] **Task-specific overrides**: `config.tasks.<task>.model` respected (lint, search, ask, etc.); falls back to primary if not set
+- [ ] **Vision model routing**: `complete_vision()` uses `config.llm.vision_model`; falls back to primary model if not set
 - [ ] Context window resolution: `litellm.get_model_info()` → `context_window_override` → 8,192 fallback
 - [ ] Vision support via `complete_vision()` using `llm.vision_model` config with fallback to `llm.model`
 - [ ] Cost estimation: `litellm.completion_cost()` post-call; input-only estimate pre-call; local models return $0
@@ -159,6 +176,9 @@ All token counting uses `litellm.token_counter(model, text)` for accuracy per mo
 - [ ] Tests: unit tests for chunk boundary splitting (sentence, paragraph, heading boundaries)
 - [ ] Tests: unit tests for error classification (each litellm exception type)
 - [ ] Tests: integration test with mock litellm for complete/complete_vision round-trip
+- [ ] Tests: unit tests for model selection (task-specific override, primary fallback)
+- [ ] Tests: unit tests for fallback strategy (simulate permanent errors, verify next model tried)
+- [ ] Tests: unit tests for vision model routing (explicit model, fallback to primary)
 
 ## NFRs Applied
 

@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 14    | 20        |
+| MAJOR    | 34    | 15    | 19        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **28**| **45**    |
+| **Total**| **73**| **29**| **44**    |
 
 ---
 
@@ -85,7 +85,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | M-04   | Chunk sizing formula references undefined component sizes. `system_prompt`, `index_overhead`, and `output_reserve` are used in the formula but never given concrete values or computation methods. | S06 | Req Analyst | `[x]` DONE |
 | M-05   | S06 acceptance criteria lack measurable thresholds. "O(1) context" has no concrete ceiling. "Only related articles" has no maximum count. "Never silently resolved" is unverifiable without exhaustive testing. | S06 | PM | `[x]` DONE |
 | M-06   | Backlink bidirectionality maintenance is fragile. Writing one article triggers N updates to other articles. No failure/recovery strategy if updating the "other direction" fails. No separation between LLM suggestion and deterministic validation. | S06, S07 | Agent/CLI | `[x]` DONE |
-| M-07   | No model fallback or multi-model strategy. Single `llm.model` config field. No vision model routing for Tier 3 images. No fallback list when a provider is down. No task-specific model overrides (cheaper model for lint). | S06, S01 | Agent/CLI | `[ ]` TODO |
+| M-07   | No model fallback or multi-model strategy. Single `llm.model` config field. No vision model routing for Tier 3 images. No fallback list when a provider is down. No task-specific model overrides (cheaper model for lint). | S06, S01 | Agent/CLI | `[x]` DONE |
 | M-08   | Cost estimation mechanics unclear. Pre-estimation "rejects before processing if estimate exceeds" but estimating output tokens is unknowable a priori. Local model pricing ($0) not explicit. No reference to litellm's `completion_cost()`. | S10 | Agent/CLI | `[x]` DONE |
 | M-09   | LLM garbage output handling incomplete. S09 covers LLM *API* failures but not LLM *output* failures. No validation layer between LLM response and file writes (malformed YAML, hallucinated wikilinks, empty body). | S06, S09 | Agent/CLI | `[x]` DONE |
 
