@@ -69,6 +69,66 @@ Implement the wiki output layer: article creation with YAML frontmatter, bidirec
 **FTS index** (`search_fts`) is updated by the wiki writer when an article is written:
 - Insert or update row with `article_path`, `title`, `tags`, `categories`, `body`
 - Tokenizer: `porter unicode61` (standard for English search)
+- **S07 owns the FTS population trigger** — S02 creates the table, S11 queries it, but S07 inserts/updates rows on every article write
+
+### Atomic Write Pattern
+
+All wiki file writes (articles, `_index.md`, `_categories.md`) use this pattern:
+
+```python
+import os
+import tempfile
+from pathlib import Path
+
+def atomic_write(target: Path, content: str) -> None:
+    """Write content to target atomically."""
+    # 1. Write to temp file in SAME directory (same filesystem guarantee)
+    fd, tmp_path = tempfile.mkstemp(
+        dir=target.parent,
+        prefix=f".{target.name}.",
+        suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())  # Durability: ensure data hits disk
+        # 2. Atomic rename (os.replace works cross-platform, overwrites existing)
+        os.replace(tmp_path, target)
+    except Exception:
+        # Clean up temp file on failure
+        os.unlink(tmp_path)
+        raise
+```
+
+**Key guarantees:**
+- `os.fsync()` before rename ensures data is durable (not just in OS buffer)
+- Temp file in same directory as target guarantees same filesystem (required for atomic rename)
+- `os.replace()` (not `os.rename()`) overwrites target atomically on all platforms including Windows
+- On failure: temp file cleaned up, target file unchanged
+
+**Shared utility:** S07 provides `atomic_write()` as a public function. S13 (lint), S14 (retract), S15 (archive) reuse it for their wiki modifications. This is the single implementation of NFR-09.
+
+### Cross-File Write Ordering
+
+When the agent processes a file, S07 writes multiple files in sequence:
+1. Article `.md` file(s) — the primary output
+2. Backlink updates to related articles
+3. `_index.md` update
+4. `_categories.md` update
+5. FTS index update (SQLite)
+6. SQLite state update (`files.status = 'done'`, metrics recorded)
+
+**There is no cross-file atomicity.** Each file write is atomic individually, but a crash between steps leaves the system partially updated. This is acceptable because:
+
+- **Idempotent reprocessing**: If the daemon restarts, files stuck in `processing` are re-queued (S02 startup recovery). Reprocessing overwrites partial results.
+- **Write ordering matters**: Articles are written first (step 1), then indexes (steps 3-4), then SQLite state (step 6). This ensures:
+  - If crash after step 1 but before step 6: article exists on disk but SQLite still says `processing`. On restart, file is reprocessed — article is overwritten (idempotent), indexes are rebuilt.
+  - If crash after step 6: everything is consistent.
+- **Metrics double-counting**: If a file is reprocessed after a crash, metrics are recorded again. This is a known trade-off — accuracy of cost tracking vs. complexity of transactional writes. Acceptable for v1.
+- **FTS consistency**: If crash after article write but before FTS update, search index is stale for that article. The `search --reindex` command (S11) can rebuild FTS from disk. Not a data loss scenario.
+
+**Future improvement (not v1):** A write-ahead log (WAL-style) for wiki writes could provide cross-file atomicity. Record the planned writes in SQLite first, then execute them, then mark as complete. On crash recovery, replay the log.
 
 ## Acceptance Criteria
 
@@ -89,13 +149,22 @@ Implement the wiki output layer: article creation with YAML frontmatter, bidirec
 - [ ] Categories exceeding ~30 articles spill into sub-indexes (`_cat_<category>.md`)
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
 - [ ] `agora init` seeds categories from `categories.seed` config
-- [ ] **FTS index updated on article write**: insert or update `search_fts` with `article_path`, `title`, `tags`, `categories`, `body`
-- [ ] All file writes use atomic pattern: write to temp file → `os.replace()` (not `os.rename()` on Windows)
-- [ ] All file writes include `os.fsync()` before rename for durability
+- [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
+- [ ] **Atomic write utility**: `atomic_write(target, content)` function provided as public API for S13, S14, S15 to reuse
+- [ ] **Temp file same directory**: temp files created in same directory as target (same-filesystem guarantee for atomic rename)
+- [ ] **os.fsync() before rename**: all writes flush to disk before atomic rename for durability
+- [ ] **os.replace() not os.rename()**: cross-platform atomic overwrite (Windows compatible)
+- [ ] **Temp file cleanup on failure**: if write fails, temp file is removed, target unchanged
+- [ ] **Write ordering documented**: articles first → backlinks → indexes → FTS → SQLite state (last)
+- [ ] **Crash recovery acknowledged**: no cross-file atomicity; idempotent reprocessing handles partial writes
+- [ ] **Metrics double-counting**: documented as accepted trade-off for v1 (reprocessing records metrics again)
+- [ ] **FTS drift recovery**: `search --reindex` (S11) can rebuild FTS from disk if stale
 - [ ] `#tag` format (space-separated) declared in frontmatter
-- [ ] Tests: unit tests for frontmatter generation, wikilink extraction, backlink idempotency, atomic writes
+- [ ] Tests: unit tests for frontmatter generation, wikilink extraction, backlink idempotency
+- [ ] Tests: unit tests for atomic_write (verify fsync called, temp cleanup on failure, cross-platform replace)
 - [ ] Tests: unit tests for index updates (recent additions, category listings, spillover logic)
 - [ ] Tests: integration test for backlink maintenance (article A → B → verify B's backlinks updated; if update fails, verify warning recorded)
+- [ ] Tests: integration test for write ordering (simulate crash at each step, verify recovery)
 
 ## NFRs Applied
 

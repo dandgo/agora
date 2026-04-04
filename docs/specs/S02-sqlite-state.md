@@ -174,6 +174,34 @@ def compute_file_hash(path: Path) -> str:
 
 **Edge case:** Same content, different path. Both are tracked in `files` table with the same `sha256`. The first is processed; subsequent duplicates are skipped.
 
+### Provenance: SQLite as Source of Truth
+
+**Problem (M-12):** Article provenance is tracked in both SQLite (`files` table) and YAML frontmatter (`sources` field). These can diverge after a crash.
+
+**Resolution:** SQLite is the **authoritative source** for file processing state (pending/processing/done/failed). YAML frontmatter `sources` is the **authoritative source** for article-level provenance (which raw files contributed to this article). These are complementary, not duplicative:
+
+- SQLite `files` table answers: "Was this raw file processed?"
+- YAML `sources` answers: "Where did this article's content come from?"
+
+**Reconciliation on startup:** During the daemon's catch-up scan (S08), if a file is marked `done` in SQLite but the corresponding article does not exist on disk, the file is re-queued for processing. This handles the case where SQLite was updated but the wiki write failed.
+
+### Database Integrity and Recovery
+
+**Startup integrity check:**
+
+On daemon startup (after opening the connection and setting pragmas):
+1. Run `PRAGMA integrity_check` — if it returns anything other than `"ok"`, log at CRITICAL level and refuse to start. User must manually repair or delete the database.
+2. Check for stale `processing` state: `SELECT path FROM files WHERE status = 'processing'`. Any files found are reset to `pending` (they were interrupted by a crash).
+
+**Recovery strategy:**
+
+- **Corrupt database**: No automatic repair. Log error, refuse to start. The database can be rebuilt from the filesystem:
+  - Scan `raw/` to repopulate `files` table
+  - Scan `wiki/` to repopulate `search_fts`
+  - This is a manual `agora rebuild-db` command (not implemented in v1, but the schema supports it)
+- **Stale processing state**: Automatically reset to `pending` on startup (see above)
+- **Missing WAL files**: SQLite handles this automatically — WAL mode is resilient to missing ancillary files (they are recreated)
+
 ## Acceptance Criteria
 
 - [ ] Database created at `.agora/state.db` on first access (parent directory created if needed)
@@ -197,7 +225,13 @@ def compute_file_hash(path: Path) -> str:
 - [ ] Duplicate detection: same hash across any path is identified; first occurrence processed, subsequent skipped
 - [ ] WAL file management: `.db-wal` and `.db-shm` created on same filesystem as `.db`
 - [ ] Optional WAL checkpoint: `PRAGMA wal_checkpoint(RESTART)` available for daemon cleanup (not mandatory in v1)
+- [ ] **Provenance clarification**: SQLite = file processing state; YAML frontmatter = article-level provenance. Complementary, not duplicative.
+- [ ] **Startup integrity check**: `PRAGMA integrity_check` on daemon startup; refuse to start if corrupt
+- [ ] **Stale processing recovery**: On startup, reset any `status = 'processing'` files to `pending` (crash recovery)
+- [ ] **Reconciliation**: If file marked `done` in SQLite but article missing on disk, re-queue for processing
 - [ ] Tests: unit tests for schema creation, pragma verification, state transitions, hash computation, duplicate detection
+- [ ] Tests: unit tests for stale processing recovery (simulate crash mid-processing)
+- [ ] Tests: unit tests for integrity check failure handling
 - [ ] Tests: integration test verifying concurrent daemon writes + CLI reads without `SQLITE_BUSY` errors
 
 ## NFRs Applied

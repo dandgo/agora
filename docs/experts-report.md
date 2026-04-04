@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 20    | 14        |
+| MAJOR    | 34    | 26    | 8         |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **34**| **39**    |
+| **Total**| **73**| **40**| **33**    |
 
 ---
 
@@ -95,16 +95,16 @@ After deduplication across reviewers, the findings below represent **73 unique i
 |--------|---------|------|------------|--------|
 | M-10   | No connection management strategy. No specification of single long-lived connection (daemon) vs. per-request (CLI). No mention of `check_same_thread=False`. No context manager pattern for cleanup. | S02 | Python | `[x]` DONE |
 | M-11   | No schema version tracking. "Forward-only migrations" policy but no `PRAGMA user_version` or `_meta` table. No way to know if the database needs DDL updates on a new release. | S02 | Python | `[x]` DONE |
-| M-12   | Dual source of truth for article provenance. Tracked in both SQLite `files` table and YAML frontmatter `sources` field. No reconciliation mechanism if they diverge after a crash. | S02, S07 | Architect | `[ ]` TODO |
-| M-13   | SQLite corruption and locking unhandled. No integrity check on startup. No recovery or rebuild-from-filesystem fallback. No busy_timeout specified. | S02 | Architect | `[ ]` TODO |
+| M-12   | Dual source of truth for article provenance. Tracked in both SQLite `files` table and YAML frontmatter `sources` field. No reconciliation mechanism if they diverge after a crash. | S02, S07 | Architect | `[x]` DONE |
+| M-13   | SQLite corruption and locking unhandled. No integrity check on startup. No recovery or rebuild-from-filesystem fallback. No busy_timeout specified. | S02 | Architect | `[x]` DONE |
 
 ### S07 — Wiki Structure
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-14   | FTS index update ownership ambiguous. S02 creates the `search_fts` table. S11 says "rebuilt incrementally on each article write." S07 does writes but never mentions FTS. No single owner for the population trigger. | S02, S07, S11 | PM, Architect | `[ ]` TODO |
-| M-15   | Cross-file write atomicity missing. Agent writes article + updates `_index.md` + updates `_categories.md` + updates backlinks. Atomic writes are per-file only. A crash mid-operation leaves the system inconsistent. No transactional batch mechanism. | S07 | Architect | `[ ]` TODO |
-| M-16   | Crash recovery gap between wiki write and SQLite state update. File stays `processing` in SQLite after articles are on disk. Reprocessing is idempotent (safe) but metrics/cost double-count. | S07, S02 | Architect | `[ ]` TODO |
+| M-14   | FTS index update ownership ambiguous. S02 creates the `search_fts` table. S11 says "rebuilt incrementally on each article write." S07 does writes but never mentions FTS. No single owner for the population trigger. | S02, S07, S11 | PM, Architect | `[x]` DONE |
+| M-15   | Cross-file write atomicity missing. Agent writes article + updates `_index.md` + updates `_categories.md` + updates backlinks. Atomic writes are per-file only. A crash mid-operation leaves the system inconsistent. No transactional batch mechanism. | S07 | Architect | `[x]` DONE |
+| M-16   | Crash recovery gap between wiki write and SQLite state update. File stays `processing` in SQLite after articles are on disk. Reprocessing is idempotent (safe) but metrics/cost double-count. | S07, S02 | Architect | `[x]` DONE |
 
 ### S08 — Daemon Lifecycle
 
@@ -148,7 +148,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-30   | Atomic write pattern incomplete. No `os.fsync()` before rename (required for durability). No same-filesystem guarantee for temp file. Uses `os.rename()` which fails on Windows if target exists — should be `os.replace()`. | S07 | Python | `[ ]` TODO |
+| M-30   | Atomic write pattern incomplete. No `os.fsync()` before rename (required for durability). No same-filesystem guarantee for temp file. Uses `os.rename()` which fails on Windows if target exists — should be `os.replace()`. | S07 | Python | `[x]` DONE |
 
 ### CLI — Cross-cutting
 
