@@ -163,7 +163,7 @@ Periodic LLM sweeps:
 |----|------------|----------|
 | NFR-01 | Wiki is fully inspectable — plain markdown files | Must |
 | NFR-02 | No vector DB or embeddings — `.md` files are the context | Must |
-| NFR-03 | O(1) context per operation relative to wiki size | Must |
+| NFR-03 | Bounded context per operation: context tokens must not exceed `index_overhead` (≤2,000 tokens) + related articles (≤5 articles) regardless of wiki size. Testable: measure context tokens for a 10-article wiki vs. a 1,000-article wiki; difference must be <10%. | Must |
 | NFR-04 | LLM is sole author — human rarely touches wiki directly | Must |
 | NFR-05 | Compatible with Obsidian as viewer | Should |
 | NFR-06 | No article version history — old versions replaced on rewrite | Info |
@@ -185,7 +185,7 @@ Periodic LLM sweeps:
 | NFR-12 | Input sanitization (allowlisted file types, reject executables) and prompt injection defense | Must |
 | NFR-13 | Per-operation cost tracking (tokens + estimated USD) | Should |
 | NFR-14 | Offline resilience: queue during outage, health-check retry, resume on reconnect | Should |
-| NFR-15 | Agent can use web search to fill knowledge gaps | Should |
+| NFR-15 | Agent can use web search to fill knowledge gaps | Should (deferred to v2 — no spec covers this in v1) |
 | NFR-16 | File-based structured logging with rotation | Should |
 
 ## Tech Stack
@@ -311,7 +311,7 @@ total_articles: 347
 
 Categories exceeding ~30 articles spill into sub-indexes (`wiki/_cat_<category>.md`) to bound index size.
 
-**Category management**: categories are emergent — the agent creates them during ingestion. `agora init` seeds from `categories.seed` config (default: empty). The agent must consult `_categories.md` before creating a new category and prefer existing parents. Lint (FR-09) flags categories with fewer than 2 articles for potential merge.
+**Category management**: categories are emergent — the agent creates them during ingestion. `agora init` seeds from `categories.seed` config (default: empty). The agent must consult `_categories.md` before creating a new category and prefer existing parents. Lint (FR-23) flags categories with fewer than 2 articles for potential merge.
 
 ### Backlink Maintenance
 
@@ -330,20 +330,20 @@ Categories exceeding ~30 articles spill into sub-indexes (`wiki/_cat_<category>.
 1. FTS narrows candidate articles (top N by relevance)
 2. Agent reads candidates, follows `[[wikilinks]]` as needed
 3. LLM synthesizes answer with source citations
-4. Answer optionally persists into the wiki (FR-08)
+4. Answer optionally persists into the wiki (FR-21)
 
 Key difference: `search` is instant local lookup; `ask` is an LLM reasoning pass over search results.
 
 ### Error Handling & Recovery
 
 - **Retry**: exponential backoff for transient LLM failures (configurable max retries + base delay)
-- **Atomic writes**: temp file + `os.rename()` — no partial corruption, file-sync safe
+- **Atomic writes**: temp file + `os.replace()` (with `os.fsync()` before rename) — no partial corruption, file-sync safe, cross-platform
 - **Dead-letter queue**: files failing max retries → `raw/_failed/` with error log
 - **State machine**: per-file in SQLite (`pending` → `processing` → `done` | `failed`) with timestamps, token counts, error messages
 
 ### SQLite State Schema
 
-Single database at `<project>/.agora/state.db`. Forward-only — no retroactive migrations (NFR-15).
+Single database at `<project>/.agora/state.db`. Forward-only — no retroactive migrations (NFR-10).
 
 **`files`** — per-file processing state and deduplication:
 

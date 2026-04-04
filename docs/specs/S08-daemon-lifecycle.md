@@ -305,6 +305,8 @@ on_modified(path):
 - [ ] Tests: integration tests for graceful shutdown (verify current file completes, PID file removed)
 - [ ] Tests: integration tests for watchdog enqueue under concurrent file operations (verify no duplicates)
 - [ ] Tests: integration test of race condition prevention (create file during catch-up scan, verify it's processed)
+- [ ] **`agora process <file>` command**: Process a specific file without the daemon. Acquires write lock (S04), respects token budgets (S10), runs the full pipeline (S03 → S06a → S06 → S07), updates SQLite state, releases lock. Does NOT require the daemon to be running.
+- [ ] **`agora process --all` command**: Process all pending files in `raw/`. Same as above but iterates over all unprocessed files. Sequential FIFO by mtime.
 - [ ] Tests: integration test of complete pipeline (file detection → write wiki) with mock agents
 
 ## NFRs Applied

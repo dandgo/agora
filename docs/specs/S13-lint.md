@@ -22,18 +22,40 @@ Implement `agora lint` — periodic LLM sweeps that detect cross-article inconsi
 - **Backlink Maintenance**: `docs/requirements.md` — periodic sweep for missing cross-references
 - **Category Management**: `docs/requirements.md` — lint flags categories with <2 articles
 
+## Architecture
+
+### V1 Fixed Rule Set
+
+To prevent scope creep, v1 lint implements a **fixed set of 5 rules**. Each rule has a clear pass/fail criterion:
+
+| Rule | Check | Auto-fix? | LLM? |
+|------|-------|-----------|------|
+| `broken-links` | Every `[[wikilink]]` in article body resolves to an existing article | No (report only) | No |
+| `orphan-articles` | Every article is referenced by at least one other article or index | No (report only) | No |
+| `empty-categories` | Every category in `_categories.md` has ≥2 articles | No (report only) | No |
+| `missing-frontmatter` | Every article has all required frontmatter fields (title, status, tags, sources, categories, date_created, date_modified) | No (report only) | No |
+| `stale-backlinks` | Every entry in an article's `related` field points to an existing article | Yes (remove stale entries) | No |
+
+**Key constraint:** V1 lint rules are **deterministic** (no LLM calls). This makes them fast, cheap, and predictable. LLM-powered rules (contradictions, follow-up questions, imputation) are deferred to v2.
+
+**Future rules (not v1):** cross-article contradiction detection, missing cross-reference discovery (new links between existing articles), knowledge gap suggestions. These require LLM calls and are unbounded in scope.
+
 ## Acceptance Criteria
 
 - [ ] `agora lint` runs a full scan of wiki articles
-- [ ] Detect cross-article inconsistencies (contradicting claims) and impute missing data
-- [ ] Discover new cross-references (links to articles created after the referrer)
-- [ ] Validate link integrity — flag broken `[[wikilinks]]`
-- [ ] Flag categories with fewer than 2 articles for potential merge
-- [ ] Suggest follow-up questions for knowledge gaps
-- [ ] Acquires write lock (S04) since it may update articles
-- [ ] Budget tracking applies (S10)
-- [ ] Output: report of findings (terminal), optionally auto-fix what it can
-- [ ] Tests: integration tests with mock LLM for lint findings
+- [ ] **V1 rule set is fixed at 5 deterministic rules** (no LLM calls): broken-links, orphan-articles, empty-categories, missing-frontmatter, stale-backlinks
+- [ ] **broken-links**: flag `[[wikilinks]]` that don't resolve to existing articles
+- [ ] **orphan-articles**: flag articles not referenced by any other article or index
+- [ ] **empty-categories**: flag categories in `_categories.md` with fewer than 2 articles
+- [ ] **missing-frontmatter**: flag articles missing required frontmatter fields
+- [ ] **stale-backlinks**: flag and optionally auto-fix `related` entries pointing to non-existent articles
+- [ ] Auto-fix only for `stale-backlinks` (remove dead entries); all other rules report only
+- [ ] Acquires write lock (S04) since stale-backlinks may update articles
+- [ ] Budget tracking applies (S10) — though v1 rules cost $0 (no LLM)
+- [ ] Output: report of findings (terminal, one line per violation); `--json` for machine-readable
+- [ ] Exit code: 0 if no violations, 1 if violations found
+- [ ] Tests: unit tests for each rule with known-good and known-bad wiki state
+- [ ] Tests: integration test for stale-backlinks auto-fix
 
 ## NFRs Applied
 

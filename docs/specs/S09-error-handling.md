@@ -36,7 +36,15 @@ Implement retry with exponential backoff for transient LLM failures, dead-letter
   - Resume processing on successful probe
   - Daemon stays alive — log warning on failure, notice on recovery
 - [ ] Distinguish transient errors (network, rate limit, server error) from permanent errors (invalid API key, malformed request)
+- [ ] **Filesystem failure handling**:
+  - `OSError` / `IOError` during wiki writes: classify as permanent for this file (mark `failed` with error detail)
+  - Disk full (`errno.ENOSPC`): log at CRITICAL level, pause daemon processing (do not mark individual file as failed — the problem is systemic)
+  - Network mount unavailable (`errno.ESTALE`, `errno.EIO`): treat as transient if wiki path is on a network mount; retry after health check
+  - `os.replace()` failure: temp file cleaned up (S07 handles this), file marked `failed`
+  - Permission denied (`errno.EACCES`): permanent failure, log and mark `failed`
+- [ ] **Note on S09 dependency**: S09 depends on S08 (daemon lifecycle) — S08 must be implemented first. S09 integrates into S08's processing loop. Build order: S08 → S09.
 - [ ] Tests: unit tests for backoff calculation, retry logic, dead-letter move, health-check polling
+- [ ] Tests: unit tests for filesystem error classification (disk full, permission denied, network mount)
 
 ## NFRs Applied
 

@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 32    | 2         |
+| MAJOR    | 34    | 34    | 0         |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **46**| **27**    |
+| **Total**| **73**| **48**| **25**    |
 
 ---
 
@@ -121,7 +121,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
 | M-22   | S09 error classification underspecified. Lists examples (network, rate limit = transient; invalid key = permanent) but no complete taxonomy. No mapping of litellm exception types (`RateLimitError`, `AuthenticationError`, etc.) to categories. | S09 | PM, Agent/CLI, Python | `[x]` DONE |
-| M-23   | S09 depends on S08 but both are Phase 2. S08 must be built first, making S09 effectively the last Phase 2 spec. | S09 | PM | `[ ]` TODO |
+| M-23   | S09 depends on S08 but both are Phase 2. S08 must be built first, making S09 effectively the last Phase 2 spec. | S09 | PM | `[x]` DONE |
 
 ### S03 — Format Conversion
 
@@ -142,7 +142,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-29   | Custom PID-based lock instead of `filelock` library. Reinvents the wheel. `filelock` (PyPI) handles cross-platform advisory locking, atomic acquire/release, and timeout natively. | S04 | Python | `[ ]` TODO |
+| M-29   | Custom PID-based lock instead of `filelock` library. Reinvents the wheel. `filelock` (PyPI) handles cross-platform advisory locking, atomic acquire/release, and timeout natively. | S04 | Python | `[x]` DONE |
 
 ### S07 — Atomic Writes
 
@@ -156,7 +156,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 |--------|---------|------|------------|--------|
 | M-31   | Exit codes not defined for any CLI command. No POSIX-standard codes. Blocks scripting and CI integration. | S01 | Agent/CLI | `[x]` DONE |
 | M-32   | Stdin/stdout/stderr conventions not defined. No `--json` flag for scriptable output. No specification of data-to-stdout vs. status-to-stderr. | S01 | Agent/CLI | `[x]` DONE |
-| M-33   | `agora process <file>` / `agora process --all` not specified. Mentioned in requirements but no spec owns this command. Unclear if it needs the daemon, acquires the lock, or respects budgets. | S08 or new | Req Analyst, Agent/CLI | `[ ]` TODO |
+| M-33   | `agora process <file>` / `agora process --all` not specified. Mentioned in requirements but no spec owns this command. Unclear if it needs the daemon, acquires the lock, or respects budgets. | S08 or new | Req Analyst, Agent/CLI | `[x]` DONE |
 
 ### Testing
 
@@ -168,12 +168,12 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-35   | Cross-reference error: line ~334 says "FR-08" but should be FR-21 (answer persists into wiki). | requirements.md | Req Analyst | `[ ]` TODO |
-| M-36   | Cross-reference error: line ~314 says "FR-09" but should be FR-23 (lint flags categories). | requirements.md | Req Analyst | `[ ]` TODO |
-| M-37   | Cross-reference error: line ~346 says "NFR-15" but should be NFR-10 (forward-only migrations). | requirements.md | Req Analyst | `[ ]` TODO |
-| M-38   | NFR-15 (web search) is an orphan requirement. "Should" priority but no spec covers it. Needs a spec (in S06 as an agent tool) or explicit deferral. | requirements.md | Req Analyst, Agent/CLI | `[ ]` TODO |
-| M-39   | "O(1) context per operation" (NFR-03) is imprecise. `_index.md` grows with wiki size — actually O(N). Should be restated as "bounded context" with a concrete token ceiling. | requirements.md | Req Analyst | `[ ]` TODO |
-| M-40   | NFR-03 (O(1) context) is not testable as stated. No concrete threshold or measurement method. Testable version: "context tokens per operation must not exceed X regardless of wiki size." | requirements.md | Req Analyst | `[ ]` TODO |
+| M-35   | Cross-reference error: line ~334 says "FR-08" but should be FR-21 (answer persists into wiki). | requirements.md | Req Analyst | `[x]` DONE |
+| M-36   | Cross-reference error: line ~314 says "FR-09" but should be FR-23 (lint flags categories). | requirements.md | Req Analyst | `[x]` DONE |
+| M-37   | Cross-reference error: line ~346 says "NFR-15" but should be NFR-10 (forward-only migrations). | requirements.md | Req Analyst | `[x]` DONE |
+| M-38   | NFR-15 (web search) is an orphan requirement. "Should" priority but no spec covers it. Needs a spec (in S06 as an agent tool) or explicit deferral. | requirements.md | Req Analyst, Agent/CLI | `[x]` DONE |
+| M-39   | "O(1) context per operation" (NFR-03) is imprecise. `_index.md` grows with wiki size — actually O(N). Should be restated as "bounded context" with a concrete token ceiling. | requirements.md | Req Analyst | `[x]` DONE |
+| M-40   | NFR-03 (O(1) context) is not testable as stated. No concrete threshold or measurement method. Testable version: "context tokens per operation must not exceed X regardless of wiki size." | requirements.md | Req Analyst | `[x]` DONE |
 
 ### Dependencies
 
@@ -185,13 +185,13 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-42   | S13 (Lint) has open-ended scope. "Detect cross-article inconsistencies," "impute missing data," and "suggest follow-up questions" are each unbounded. No fixed v1 rule set — risk of indefinite expansion. | S13 | PM | `[ ]` TODO |
+| M-42   | S13 (Lint) has open-ended scope. "Detect cross-article inconsistencies," "impute missing data," and "suggest follow-up questions" are each unbounded. No fixed v1 rule set — risk of indefinite expansion. | S13 | PM | `[x]` DONE |
 
 ### Filesystem
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-43   | No handling for filesystem failures. Disk full, network mount unavailable, `os.replace()` failure — none addressed. Atomic write protects against partial writes but not write failures themselves. | S07, S09 | Architect | `[ ]` TODO |
+| M-43   | No handling for filesystem failures. Disk full, network mount unavailable, `os.replace()` failure — none addressed. Atomic write protects against partial writes but not write failures themselves. | S07, S09 | Architect | `[x]` DONE |
 
 ---
 
