@@ -23,9 +23,9 @@ After deduplication across reviewers, the findings below represent **73 unique i
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
 | CRITICAL | 10    | 10    | 0         |
-| MAJOR    | 34    | 17    | 17        |
+| MAJOR    | 34    | 19    | 15        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **31**| **42**    |
+| **Total**| **73**| **33**| **40**    |
 
 ---
 
@@ -110,8 +110,8 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| M-17   | Daemonization mechanism unspecified. No mention of `python-daemon`, double-fork, systemd, or PID file location. Cross-platform daemon behavior is notoriously tricky. | S08 | Req Analyst, PM, Python | `[ ]` TODO |
-| M-18   | Daemon PID file management not specified. `agora stop` needs a PID to send signals. S04 covers the write lock but not the daemon's own PID storage and checking. | S08 | Req Analyst | `[ ]` TODO |
+| M-17   | Daemonization mechanism unspecified. No mention of `python-daemon`, double-fork, systemd, or PID file location. Cross-platform daemon behavior is notoriously tricky. | S08 | Req Analyst, PM, Python | `[x]` DONE |
+| M-18   | Daemon PID file management not specified. `agora stop` needs a PID to send signals. S04 covers the write lock but not the daemon's own PID storage and checking. | S08 | Req Analyst | `[x]` DONE |
 | M-19   | Race condition: catch-up scan completes before watchdog starts. Files added to `raw/` in the gap are missed entirely. Watchdog should start *before* catch-up scan. | S08 | Python | `[x]` DONE |
 | M-20   | Watchdog event deduplication/debouncing not specified. `watchdog` fires multiple events per file save. Without debouncing, same file enqueued multiple times. Mid-write hashing produces incorrect hashes. | S08 | Python | `[x]` DONE |
 | M-21   | Phase 2 is sequential, not parallel. Dependency chain is S06→S07→S08→S09. Only S10 can run in parallel. The phase diagram implies parallelism that does not exist. | S08, S09 | PM | `[ ]` TODO |

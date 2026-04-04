@@ -63,14 +63,40 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 
 ### Daemonization
 
+**Daemonization mechanism** (use one, in order of preference):
+
+1. **`python-daemon` library** (recommended): Handles cross-platform daemonization, signal handling, working directory, umask. Import and use: `daemon.DaemonContext()`.
+2. **Fallback to manual fork** (if `python-daemon` unavailable): Double-fork pattern on Unix (fork → setsid → fork again), with stdout/stderr redirected. Windows does not support fork — use `python-daemon` or subprocess.
+3. **`--foreground` only** (last resort): If daemonization is not available, run in foreground only. User can use `nohup`, systemd, or other tools.
+
 **On `agora start` (without `--foreground`):**
 
-1. Check if daemon is already running (PID file at `.agora/daemon.pid`)
-2. If running: error and exit
-3. Fork to background (or use `python-daemon` library for cross-platform daemonization)
-4. Write PID to `.agora/daemon.pid` (atomic write — temp + rename)
-5. Redirect stdout/stderr to `.agora/daemon.log` (or configured log path)
-6. Start the event loop
+1. **PID file check**: Read `.agora/daemon.pid` (if exists). If file contains a valid PID:
+   - Check if process is running: `os.kill(pid, 0)` (does not kill, just tests existence)
+   - If running: log error "Daemon already running (PID {pid})" and exit with code 1
+   - If stale PID (process not running): remove PID file and continue
+2. **Daemonize**: Use `python-daemon` or manual fork (see above)
+3. **Write PID**: Atomically write current PID to `.agora/daemon.pid` (temp file + rename)
+4. **Set working directory**: Change to project root (or configured via `agora_dir`)
+5. **Redirect I/O**: stdout/stderr → `.agora/daemon.log` (or configured via `log_path`), stdin → `/dev/null`
+6. **Start event loop**: Initialize SQLite, register signals, start watchdog, run catch-up, enter main loop
+
+**PID file location**: `.agora/daemon.pid` (same directory as state.db and config). Path is configurable via `daemon.pid_file` in settings.
+
+**Atomic PID write:**
+```python
+import os
+pid = os.getpid()
+pid_file = Path(".agora/daemon.pid")
+temp_file = pid_file.parent / (pid_file.name + ".tmp")
+
+# Write to temp file
+with open(temp_file, "w") as f:
+    f.write(str(pid))
+
+# Atomic rename
+os.replace(temp_file, pid_file)
+```
 
 **On `agora start --foreground`:**
 
@@ -227,12 +253,27 @@ on_modified(path):
 - [ ] **Thread safety**: File queue protected by `threading.Lock` or `queue.Queue`; shutdown flag is simple `bool` read by main loop
 - [ ] **Signal handlers**: SIGTERM, SIGINT, SIGHUP registered to set `_shutdown_requested` flag (not async signals)
 - [ ] **Graceful shutdown**: Main loop checks `_shutdown_requested` between files; finishes current file before exit
-- [ ] **Daemonization**: PID file at `.agora/daemon.pid` (atomic write); stdout/stderr redirected to `.agora/daemon.log`
-- [ ] **PID file management**: `agora start` checks for existing PID; `agora stop` reads PID and sends signal
+- [ ] **Daemonization**: `python-daemon` library preferred; manual fork fallback; `--foreground` only mode if needed
+- [ ] **PID file at `.agora/daemon.pid`**: Stored atomically (temp + rename); checked on startup for already-running daemon
+- [ ] **Stale PID handling**: If PID file exists but process not running, remove PID file and continue
+- [ ] **PID verification**: Use `os.kill(pid, 0)` (test existence without signaling)
+- [ ] **Working directory**: Daemon changes to project root on startup
+- [ ] **I/O redirection**: stdout/stderr → `.agora/daemon.log`, stdin → `/dev/null` (configurable log path)
+- [ ] **Config changes**: Add `daemon.pid_file` and `log_path` as optional config keys (default paths: `.agora/daemon.pid`, `.agora/daemon.log`)
 - [ ] `agora start` daemonizes the process (background)
-- [ ] `agora start --foreground` runs in foreground with stdout logging (no PID file, log to stderr)
-- [ ] `agora stop` sends SIGTERM to daemon; daemon finishes current file then exits
-- [ ] `agora status` reports: daemon health (running/stopped), PID (if running), queue size, last processed file, uptime
+- [ ] `agora start --foreground` runs in foreground with stdout logging (no PID file, log to stderr, no daemonization)
+- [ ] **`agora stop` workflow**:
+  - Read `.agora/daemon.pid` (if not found: "Daemon not running", exit 0)
+  - Verify process exists: `os.kill(pid, 0)` (if not: "Daemon not running (stale PID)", remove PID file, exit 0)
+  - Send SIGTERM: `os.kill(pid, signal.SIGTERM)`
+  - Wait up to 10 seconds for daemon to exit (poll every 0.5 seconds)
+  - If still running after timeout: send SIGKILL (forced exit)
+  - Exit with code 0 on success, 1 on error
+- [ ] **`agora status` workflow**:
+  - Read `.agora/daemon.pid` (if not found: "Daemon not running")
+  - Verify process exists: `os.kill(pid, 0)` (if not: "Daemon not running")
+  - If running: query SQLite for queue size, last processed file, compute uptime
+  - Report: "Daemon running (PID {pid}), queue size: N, last file: X, uptime: Ys"
 - [ ] Ctrl+C in foreground mode triggers same graceful shutdown as `agora stop` (via SIGINT handler)
 - [ ] **Catch-up scan** before watch mode (synchronous, before entering main loop):
   - Scan `raw/` excluding `_failed/` and `_retracted/`
