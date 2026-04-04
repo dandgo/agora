@@ -86,6 +86,89 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 4. Run catch-up scan synchronously (reconcile `raw/` with SQLite state)
 5. Enter main event loop (poll queue, process files)
 
+### Pipeline Orchestration (Call Graph)
+
+**S08 is the owner of the end-to-end ingest pipeline orchestration.** Below is the exact sequence executed for each file, with the spec responsible for each step:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ S08: Daemon detects file (via watchdog or catch-up)     │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S04: Acquire exclusive file lock                        │
+│      (fails if another process is writing the file)     │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S02: Update SQLite state: set file status = 'processing'│
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S03: Format conversion                                  │
+│      Input: raw file (PDF, DOCX, IMG, etc.)            │
+│      Output: ConversionResult (markdown + metadata)    │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S10: Check token budget before processing               │
+│      If estimate exceeds budget: reject (mark failed)   │
+│      Continue only if budget allows                     │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S06a: Chunk the converted content (if needed)           │
+│       Select strategy: single-pass, map-reduce, or      │
+│       hierarchical based on size/structure             │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S06: Run ReAct agent on chunk(s)                       │
+│      Input: ConversionResult (or chunks thereof)       │
+│      Output: AgentResult (articles, relationships)     │
+│      On failure: S09 error handler (retry or fail)     │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S07: Write articles to wiki                            │
+│      - Write article .md files                         │
+│      - Update _index.md                                │
+│      - Update _categories.md                           │
+│      - Update backlinks in related articles            │
+│      - All writes are atomic (temp + rename, S09)      │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S11: Update FTS index                                   │
+│      For each article written/updated: insert or update │
+│      search_fts (owned by S02, populated by S07)       │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S02: Record metrics and mark file as 'done'             │
+│      - tokens_input, tokens_output, cost_usd           │
+│      - articles_created, articles_updated              │
+│      - processing_time_ms                              │
+│      - set status = 'done'                             │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S04: Release file lock                                  │
+└─────────────────────────────────────────────────────────┘
+```
+
+**On any error:**
+- S09 (Error Handling) decides: transient (retry with backoff) or permanent (mark failed, record error)
+- If permanent: file state set to `failed` with error message
+- If transient: file state set back to `pending`, will be retried later
+- File lock is released
+
+**Ownership clarification:**
+- S08 owns the orchestration loop and sequence
+- Each step (S03, S06, S07, etc.) owns its implementation
+- S09 owns error classification and retry strategy
+- S10 owns budget decision (reject or proceed)
+
 ### Graceful Shutdown
 
 **On SIGTERM or Ctrl+C:**
@@ -129,12 +212,15 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 - [ ] Daemon holds file lock during writes (S04)
 - [ ] Daemon pauses (not exits) on budget exhaustion (FR-16 — enforced by S10)
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
+- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through FTS update. Exact sequence: acquire lock → set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent (S06) → write wiki (S07) → update FTS (S11) → record metrics (S02) → release lock
+- [ ] **Error handling integration**: On any error, S09 classifies and decides (retry or fail); file state set accordingly
 - [ ] **Startup sequence** documented: init SQLite → register signals → start watchdog → catch-up scan → enter main loop
 - [ ] **Shutdown sequence** documented: set flag → finish current file → stop watchdog → close SQLite → remove PID file
 - [ ] Tests: unit tests for catch-up reconciliation logic
 - [ ] Tests: integration tests for signal handling (SIGTERM, SIGINT, SIGHUP)
 - [ ] Tests: integration tests for graceful shutdown (verify current file completes, PID file removed)
 - [ ] Tests: integration tests for watchdog enqueue under concurrent file operations
+- [ ] Tests: integration test of complete pipeline (file detection → write wiki) with mock agents
 
 ## NFRs Applied
 

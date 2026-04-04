@@ -22,10 +22,10 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
-| CRITICAL | 10    | 9     | 1         |
+| CRITICAL | 10    | 10    | 0         |
 | MAJOR    | 34    | 11    | 23        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **24**| **49**    |
+| **Total**| **73**| **25**| **48**    |
 
 ---
 
@@ -68,7 +68,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| C-09   | No pipeline orchestration owner. The sequence "detect file → convert → check budget → run agent → write wiki → update FTS → update SQLite" is split across S06/S07/S08/S09/S10 with no single spec owning the call graph. | S08 | Architect | `[ ]` TODO |
+| C-09   | No pipeline orchestration owner. The sequence "detect file → convert → check budget → run agent → write wiki → update FTS → update SQLite" is split across S06/S07/S08/S09/S10 with no single spec owning the call graph. | S08 | Architect | `[x]` DONE |
 | C-10   | Agent-to-wiki-writer interface undefined. The most critical data handoff in the system — what the agent returns that the wiki writer consumes — has no typed contract, no schema, no data structure. | S06, S07 | Architect, Agent/CLI | `[x]` DONE |
 
 ---
