@@ -80,11 +80,46 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 
 **Startup sequence:**
 
+**Critical ordering to prevent race conditions:**
+
 1. Initialize SQLite connection with pragmas (S02)
-2. Register signal handlers
-3. Start watchdog observer
+2. Register signal handlers (SIGTERM, SIGINT, SIGHUP)
+3. **Start watchdog observer BEFORE catch-up scan** (prevent missing files added during scan)
 4. Run catch-up scan synchronously (reconcile `raw/` with SQLite state)
 5. Enter main event loop (poll queue, process files)
+
+**Rationale for step 3:** If catch-up scan completes before watchdog starts, files added to `raw/` during the scan are missed (they fall in the gap). Watchdog must be watching from the start.
+
+### Watchdog Event Debouncing
+
+The watchdog library generates multiple events for a single file write (e.g., "created", "modified", "modified", "closed"). Without debouncing, the same file can be enqueued multiple times.
+
+**Debouncing strategy:**
+
+1. **Enqueue with timestamp**: When watchdog detects a file change, record the event timestamp.
+2. **Deduplicate by (path, hash, timestamp)**: Before enqueuing, compute the file's SHA-256 hash. If a file with the same path and hash was enqueued in the last N seconds (default N = 2), skip.
+3. **Delayed hash computation**: Wait 1 second after watchdog fires before computing hash (allows file to be fully written). This prevents "mid-write hashing" errors where the file is partially written.
+4. **Queue coalescing**: If multiple events fire for the same file within the debounce window, only queue once.
+
+**Watchdog handler pseudocode:**
+
+```
+on_modified(path):
+    if should_skip_event(path):
+        return
+    
+    if path in _debounce_buffer:
+        # Already pending — refresh timestamp
+        _debounce_buffer[path] = now
+        return
+    
+    # Schedule hash computation with delay
+    schedule_with_delay(1 second):
+        hash = compute_file_hash(path)
+        enqueue_if_new(path, hash)
+```
+
+**Debounce buffer**: Simple dict `{path: timestamp}`. Entries expire after 2 seconds or after hash computation succeeds.
 
 ### Pipeline Orchestration (Call Graph)
 
@@ -214,12 +249,21 @@ The daemon uses **synchronous main loop + background thread for filesystem watch
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
 - [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through FTS update. Exact sequence: acquire lock → set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent (S06) → write wiki (S07) → update FTS (S11) → record metrics (S02) → release lock
 - [ ] **Error handling integration**: On any error, S09 classifies and decides (retry or fail); file state set accordingly
-- [ ] **Startup sequence** documented: init SQLite → register signals → start watchdog → catch-up scan → enter main loop
+- [ ] **Startup sequence** documented with correct ordering: init SQLite → register signals → **start watchdog BEFORE catch-up scan** → catch-up scan → enter main loop
+- [ ] **Watchdog debouncing**: Multiple events per file coalesced into single queue entry
+- [ ] **Debounce deduplication**: Track (path, hash) pairs; skip if identical file in last N seconds (default 2)
+- [ ] **Hash delay**: Compute file hash with 1-second delay after watchdog event (prevent mid-write hashing)
+- [ ] **Debounce buffer**: Dict of `{path: timestamp}` with expiration after processing or timeout
+- [ ] **Race condition prevention**: Watchdog starts before catch-up scan; no gap where files can be missed
 - [ ] **Shutdown sequence** documented: set flag → finish current file → stop watchdog → close SQLite → remove PID file
 - [ ] Tests: unit tests for catch-up reconciliation logic
+- [ ] Tests: unit tests for watchdog debounce (multiple events → single enqueue)
+- [ ] Tests: unit tests for hash computation delay (verify mid-write hashing prevented)
+- [ ] Tests: unit tests for startup sequence ordering (watchdog starts before catch-up scan)
 - [ ] Tests: integration tests for signal handling (SIGTERM, SIGINT, SIGHUP)
 - [ ] Tests: integration tests for graceful shutdown (verify current file completes, PID file removed)
-- [ ] Tests: integration tests for watchdog enqueue under concurrent file operations
+- [ ] Tests: integration tests for watchdog enqueue under concurrent file operations (verify no duplicates)
+- [ ] Tests: integration test of race condition prevention (create file during catch-up scan, verify it's processed)
 - [ ] Tests: integration test of complete pipeline (file detection → write wiki) with mock agents
 
 ## NFRs Applied
