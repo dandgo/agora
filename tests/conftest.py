@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from agora.state import get_connection, init_db
+
 
 @pytest.fixture()
 def tmp_agora_dir(tmp_path: Path) -> Path:
@@ -39,9 +41,27 @@ def sample_files() -> Path:
 
 
 @pytest.fixture()
-def state_db() -> sqlite3.Connection:
-    """Provide an in-memory SQLite database (schema stubbed for S02)."""
-    conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)")
-    return conn
+def state_db(tmp_path: Path) -> sqlite3.Connection:
+    """Provide a file-backed SQLite database with full schema for unit tests.
+
+    Uses a file in ``tmp_path`` so WAL mode works correctly (WAL is not
+    supported for ``:memory:`` databases).  The connection has all pragmas
+    applied and the schema initialised via ``init_db()``.
+    """
+    db_path = tmp_path / "test_state.db"
+    with get_connection(db_path) as conn:
+        init_db(conn)
+        yield conn  # type: ignore[misc]
+
+
+@pytest.fixture()
+def state_db_wal(tmp_path: Path) -> tuple[Path, sqlite3.Connection]:
+    """Provide a file-backed WAL-mode database for integration tests.
+
+    Returns a ``(db_path, conn)`` tuple so tests can open additional
+    connections to the same file.
+    """
+    db_path = tmp_path / "test_state_wal.db"
+    with get_connection(db_path) as conn:
+        init_db(conn)
+        yield db_path, conn  # type: ignore[misc]
