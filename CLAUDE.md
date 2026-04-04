@@ -10,9 +10,12 @@ Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpath
 
 ## Current State
 
-**S01 (Project Scaffolding & Config) is implemented.** The foundation is in place: typed config (`AgoraConfig` dataclass tree with `dacite` loading), `agora.errors` module (all shared error types), `agora.util` (`atomic_write`), `click` CLI skeleton with `init` subcommand, exit codes, and full test coverage (unit + integration).
+**S01 (Project Scaffolding & Config) and S02 (SQLite State Layer) are implemented.**
 
-S02–S05 are next (parallel after S01). The full specification lives in `docs/requirements.md`.
+- **S01**: typed config (`AgoraConfig` dataclass tree with `dacite` loading), `agora.errors` module (all shared error types), `agora.util` (`atomic_write`), `click` CLI skeleton with `init` subcommand, exit codes, and full test coverage (unit + integration).
+- **S02**: `agora.state` module — connection factory (`get_connection` context manager with WAL mode and all pragmas), full schema (files, metrics, budgets, search_fts, file_articles, _meta), state machine transitions (pending→processing→done/failed with reverse transitions), SHA-256 deduplication, integrity checks, crash recovery, reconciliation, and FTS5 query helper. All connections go through `get_connection()` — no direct `sqlite3.connect()` calls elsewhere.
+
+S03–S05 are next (parallel after S01). The full specification lives in `docs/requirements.md`.
 
 ## Specs
 
