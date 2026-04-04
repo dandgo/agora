@@ -78,14 +78,15 @@ class TestModuleAll:
             "BudgetExhaustedError",
             "ConfigError",
             "DaemonError",
+            "LockTimeoutError",
             "ReChunkRequired",
         }
         assert set(agora.errors.__all__) == expected
 
-    def test_all_has_eight_entries(self) -> None:
+    def test_all_has_nine_entries(self) -> None:
         import agora.errors
 
-        assert len(agora.errors.__all__) == 8
+        assert len(agora.errors.__all__) == 9
 
 
 class TestNoInternalImports:
