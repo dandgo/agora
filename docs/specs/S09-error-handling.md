@@ -34,15 +34,13 @@ The hierarchy is: `AgoraError` (base) → `TransientError`, `PermanentError`, `B
 **Error classification enum** (shared across S06a, S09, S03):
 
 ```python
-from enum import Enum
-
-class ErrorClassification(Enum):
-    TRANSIENT = "transient"   # Retry with backoff
-    PERMANENT = "permanent"   # Fail immediately
-    BUDGET = "budget"         # Pause daemon, do not fail individual file
+from agora.errors import ErrorClassification
+# ErrorClassification.TRANSIENT — retry with backoff
+# ErrorClassification.PERMANENT — fail immediately
+# ErrorClassification.BUDGET   — pause daemon, do not fail individual file
 ```
 
-S06a classifies `litellm` exceptions using this enum. S09 acts on the classification (retry logic, dead-letter handling). S03 uses `PERMANENT` for corrupt files and encoding failures. Both the enum and exception hierarchy live in `agora.errors` (S01 scope), eliminating the circular dependency between S06a → S09 → S08.
+S06a classifies `litellm` exceptions using this enum. S09 acts on the classification (retry logic, dead-letter handling). S03 uses `PERMANENT` for corrupt files and encoding failures. Both the enum and exception hierarchy live in `agora.errors` (S01 scope), eliminating the circular dependency between S06a → S09 → S08. See S01 for the canonical `ErrorClassification` definition.
 
 **Filesystem error classification** (for wiki writes and file I/O):
 

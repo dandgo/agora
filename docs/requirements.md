@@ -489,9 +489,9 @@ Structured metrics in SQLite, surfaced via `agora stats` and the dashboard:
 | `processing_time_ms` | Wall-clock time per raw file |
 | `tokens_input` / `tokens_output` | Per-operation token counts |
 | `estimated_cost_usd` | Per-operation cost estimate |
-| `success_count` / `failure_count` | Rolling counts by time window |
+| `success_count` / `failure_count` | Derived from `files` table counts (`status = 'done'` / `'failed'`), not stored in `metrics` |
 | `articles_created` / `articles_updated` | Per-operation and cumulative |
-| `avg_article_word_count` | Updated on each write |
+| `avg_article_word_count` | Derived on demand by scanning wiki articles at display time |
 
 ### Testing Strategy
 
@@ -501,7 +501,7 @@ Structured metrics in SQLite, surfaced via `agora stats` and the dashboard:
 | **Integration** | Full pipeline: raw → wiki article, backlinks, index updates, retraction | Mock LLM with canned responses |
 | **Golden-file** | Format conversion (Tier 1-3): known inputs → expected markdown | Snapshot comparison |
 
-LLM output is non-deterministic — lint (FR-09) serves as the runtime quality gate.
+LLM output is non-deterministic — lint (FR-23) serves as the runtime quality gate.
 
 ### Deployment
 

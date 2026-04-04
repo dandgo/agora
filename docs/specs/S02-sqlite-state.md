@@ -56,7 +56,7 @@ def get_connection(path: Path, *, read_only: bool = False) -> Iterator[sqlite3.C
     legacy autocommit behavior and requires explicit transaction management.
     
     P-04 clarification: isolation_level="" means Python will not implicitly
-    issue BEGIN statements. Use `with conn:` to explicitly manage transactions
+    issue BEGIN statements. TODO: revisit when requires-python >= 3.12 (use autocommit=False instead). Use `with conn:` to explicitly manage transactions
     (Python issues BEGIN on context manager entry, COMMIT on exit, ROLLBACK
     on exception). Without `with conn:`, each statement executes in its own
     implicit transaction (SQLite default). This is the recommended pattern
@@ -216,6 +216,7 @@ File processing follows this state machine:
   done    failed
 
   done → pending (hash mismatch: file modified since last processing)
+  done → pending (forced by `agora process --all`)
 ```
 
 **Transitions:**
@@ -224,7 +225,8 @@ File processing follows this state machine:
 - `processing` → `done`: File was fully processed. One or more articles written, FTS updated, metrics recorded.
 - `processing` → `failed`: Permanent or final error. Error reason stored in `error` field. File does not auto-retry.
 - `failed` → `pending`: Transient failures are re-queued during catch-up scan (S08). Files moved to `_failed/` are not re-queued.
-- `done` → `pending`: File content has changed (SHA-256 hash mismatch detected during catch-up scan or watch-mode). This is not a "reverse" transition — it represents new content arriving at the same path. The file is re-queued for processing.
+- `done` → `pending` (hash mismatch): File content has changed (SHA-256 hash mismatch detected during catch-up scan or watch-mode). This is not a "reverse" transition — it represents new content arriving at the same path. The file is re-queued for processing.
+- `done` → `pending` (forced): `agora process --all` forces all `done` files back to `pending` regardless of hash, triggering a full recompile. This bypasses the hash check when re-queuing.
 
 **State visibility:**
 
@@ -308,7 +310,7 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] `search_fts` FTS5 virtual table: `article_path` (UNINDEXED), `title`, `tags`, `categories`, `body` (tokenizer: `porter unicode61`)
 - [ ] Indexes on: `files(sha256)`, `files(status)`, `metrics(file_id)`, `budgets(scope, window_start)`
 - [ ] SHA-256 hashing utility: compute hash for any file path using `hashlib.sha256()` with 64KB chunks
-- [ ] State transitions enforced: `pending` → `processing` → `done`/`failed`; plus `done` → `pending` on hash mismatch (file modified)
+- [ ] State transitions enforced: `pending` → `processing` → `done`/`failed`; plus `done` → `pending` on hash mismatch (file modified) or forced by `agora process --all` (bypasses hash check)
 - [ ] Duplicate detection: same hash across any path is identified; first occurrence processed, subsequent skipped
 - [ ] WAL file management: `.db-wal` and `.db-shm` created on same filesystem as `.db`
 - [ ] Optional WAL checkpoint: `PRAGMA wal_checkpoint(RESTART)` available for daemon cleanup (not mandatory in v1)

@@ -153,7 +153,7 @@ class DebouncedQueue:
 
 **Watchdog handler** calls `debounced_queue.record_event(path)` — zero blocking, no timers, no extra threads. The main loop calls `debounced_queue.drain_ready()` on each iteration (between file processing cycles) and enqueues drained paths for hash computation and processing.
 
-**Debounce buffer**: Entries in `_pending` are refreshed on each new event for the same path. Only paths that have been quiet for `debounce_seconds` are drained. Hash computation happens after draining (on the main thread), ensuring the file is fully written.
+**Debounce buffer**: Entries in `_pending` are refreshed on each new event for the same path. Only paths that have been quiet for `debounce_seconds` are drained. **Single hash computation**: The SHA-256 hash is computed once after draining (on the main thread, ensuring the file is fully written), then stored in the `files` table. All subsequent pipeline steps (deduplication, done-state detection, catch-up reconciliation) use the stored hash — no redundant recomputation.
 
 **Watchdog health check:** The main loop checks `observer.is_alive()` once per processing cycle (between files). If the observer thread has died (unhandled exception), log at CRITICAL level and attempt to restart the observer. If restart fails, initiate graceful shutdown — the daemon cannot detect new files without the observer.
 
@@ -208,6 +208,14 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 │      └───────────────────────────────────────────────┘ │
 │      Output: AgentResult (articles, relationships)     │
 │      On failure: S09 error handler (retry or fail)     │
+└──────────────────────┬──────────────────────────────────┘
+                       ↓
+┌─────────────────────────────────────────────────────────┐
+│ S02: Populate file_articles table                       │
+│      For each WriteResult in AgentResult:              │
+│        INSERT INTO file_articles (file_id, article_path)│
+│      Enables O(1) catch-up reconciliation and S14      │
+│      retraction lookups                                │
 └──────────────────────┬──────────────────────────────────┘
                        ↓
 ┌─────────────────────────────────────────────────────────┐
@@ -328,9 +336,11 @@ Both `agora start` (daemon) and `agora process` use the same `PipelineFactory` t
 - [ ] Daemon acquires/releases file lock per wiki write operation (S04), not for the entire pipeline
 - [ ] Daemon pauses (not exits) on budget exhaustion (FR-16 — enforced by S10)
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
-- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through metrics recording. Exact sequence: set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent+wiki writes (S06+S07, interleaved with per-write lock acquire/release) → record metrics (S02)
+- [ ] **Pipeline orchestration documented**: S08 owns the call graph from file detection through metrics recording. Exact sequence: set processing → convert (S03) → check budget (S10) → chunk (S06a) → agent+wiki writes (S06+S07, interleaved with per-write lock acquire/release) → populate file_articles (S02) → record metrics (S02)
+- [ ] **`file_articles` population**: After agent execution, for each `WriteResult` in `AgentResult`, insert a row into `file_articles(file_id, article_path)`. This enables O(1) catch-up reconciliation and efficient retraction (S14).
 - [ ] **Narrow lock scope**: Lock is acquired/released around each wiki I/O operation (write_article, update_index, update_backlinks), NOT held during LLM calls. This prevents CLI timeouts during agent processing.
 - [ ] **Error handling integration**: On any error, S09 classifies and decides (retry or fail); file state set accordingly
+- [ ] **Warning aggregation**: The orchestrator collects warnings from each pipeline step (S03 `ConversionResult.warnings`, S06 `AgentResult.warnings`, S07 backlink update warnings) into a combined list for observability logging
 - [ ] **Startup sequence** documented with correct ordering: init SQLite → register signals → **start watchdog BEFORE catch-up scan** → catch-up scan → enter main loop
 - [ ] **Watchdog debouncing**: Multiple events per file coalesced into single queue entry
 - [ ] **Debounce deduplication**: Track (path, hash) pairs; skip if identical file in last N seconds (default 2)
@@ -351,6 +361,7 @@ Both `agora start` (daemon) and `agora process` use the same `PipelineFactory` t
 - [ ] **`agora process` mutual exclusion**: By default, `agora process` refuses to run while the daemon is active (checks `.agora/daemon.pid` and verifies PID is alive). This prevents potential SQLite state machine conflicts where both daemon and CLI attempt to set the same file to `processing` simultaneously. If daemon is running, exit with code 4 and message: "Daemon is running (PID {pid}). Use --force to process anyway, or stop the daemon first."
 - [ ] **`agora process --force`**: Override mutual exclusion and process the file while the daemon is running. Safe because S04's per-write lock prevents interleaved wiki writes, and SQLite WAL mode handles concurrent reads. The only risk is both daemon and `agora process` picking up the same file — mitigated by an **atomic conditional update** (see below).
 - [ ] **Atomic `pending → processing` transition (C-02 fix)**: Both the daemon loop and `agora process` must use an atomic conditional update to claim a file: `UPDATE files SET status = 'processing' WHERE id = ? AND status = 'pending'`. After executing, check `cursor.rowcount == 1`. If `rowcount == 0`, the file was already claimed by another process — skip it. This eliminates the TOCTOU race between PID check and first SQLite write. This pattern applies everywhere a file transitions from `pending` to `processing`, including the daemon's main loop and `agora process --all`.
+- [ ] **`agora process --dry-run <file>`**: Alias for `agora dry-run <file>` (S16). When `--dry-run` is passed, delegate to S16's dry-run logic instead of the normal pipeline.
 - [ ] **`agora process <file>` argument validation**: File must exist under `raw/`, must pass S03 allowlist, path normalized to relative.
 - [ ] **`agora process --all` command**: Process all pending files in `raw/`. Same pipeline as single-file but iterates over all unprocessed files. Sequential FIFO by mtime. Also refuses to run while daemon is active (unless `--force`).
 - [ ] **`agora process` output format**: Logs processing progress to stderr, final summary (articles created/updated, tokens used, cost) to stdout. Supports `--json` for machine-readable output.

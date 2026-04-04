@@ -73,43 +73,15 @@ Implement the wiki output layer: article creation with YAML frontmatter, bidirec
 
 ### Atomic Write Pattern
 
-All wiki file writes (articles, `_index.md`, `_categories.md`) use this pattern:
+All wiki file writes (articles, `_index.md`, `_categories.md`) use `atomic_write()` from `agora.util` (see S01 for the canonical implementation). S07 does not redefine this function — all call sites import from `agora.util` directly.
 
-```python
-import contextlib
-import os
-import tempfile
-from pathlib import Path
-
-def atomic_write(target: Path, content: str) -> None:
-    """Write content to target atomically."""
-    # 1. Write to temp file in SAME directory (same filesystem guarantee)
-    fd, tmp_path = tempfile.mkstemp(
-        dir=target.parent,
-        prefix=f".{target.name}.",
-        suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(content)
-            f.flush()
-            os.fsync(f.fileno())  # Durability: ensure data hits disk
-        # 2. Atomic rename (os.replace works cross-platform, overwrites existing)
-        os.replace(tmp_path, target)
-    except Exception:
-        # Clean up temp file on failure
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(tmp_path)
-        raise
-```
-
-**Key guarantees:**
+**Key guarantees** (provided by `agora.util.atomic_write()`):
 - `os.fsync()` before rename ensures data is durable (not just in OS buffer)
 - Temp file in same directory as target guarantees same filesystem (required for atomic rename)
 - `os.replace()` (not `os.rename()`) overwrites target atomically on all platforms including Windows
 - On failure: temp file cleaned up, target file unchanged
 
-**Shared utility (O-02 fix):** `atomic_write()` is defined in `agora.util` (built in S01, Phase 0). Uses `atomic_write()` from `agora.util` (see S01 for the canonical implementation). No changes to the implementation. All call sites (S08, S13, S14, S15, S17) import from `agora.util` directly. This is the single implementation of NFR-09.
+This is the single implementation of NFR-09. All call sites (S08, S13, S14, S15, S17) import from `agora.util` directly.
 
 ### WikiWriter Protocol
 
@@ -190,7 +162,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] `_categories.md` maintained as hierarchical taxonomy (e.g., "Concepts > AI > LLMs")
 - [ ] Categories exceeding 30 articles spill into sub-indexes (`_cat_<category>.md`)
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
-- [ ] `agora init` creates minimal placeholder `_categories.md`; S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
+- [ ] `agora init` creates minimal placeholder `_index.md` and `_categories.md` in `wiki/`, plus `wiki/concepts/`, `wiki/sources/`, and `wiki/qa/` directories (see S01); S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
 - [ ] **Atomic write utility**: `atomic_write(target, content)` defined in `agora.util` (S01, Phase 0); S07 re-exports for convenience. S13, S14, S15, S17 import from `agora.util` directly.
 - [ ] **`file_articles` tracking (C-03 fix)**: S08's orchestrator (not WikiWriter) populates the `file_articles` table. After each `write_article` call returns a `WriteResult`, S08 inserts a row into S02's `file_articles` table mapping the current raw `file_id` to the article path written. This design keeps WikiWriter stateless (it does not need to know which raw file is being processed) while ensuring the mapping is always recorded. The orchestrator knows both the raw file ID and the article path from the `WriteResult`. This enables O(1) reconciliation during S08 catch-up scan and efficient retraction (S14).

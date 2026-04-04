@@ -12,7 +12,7 @@ Set up structured file-based logging with rotation. All components log through a
 
 ## Depends On
 
-- **S01** — config for logging settings (`level`, `file`, `max_size_mb`, `rotation_count`)
+- **S01** — config for logging settings (`level`, `log_file`, `max_size_mb`, `rotation_count`)
 
 ## Design References
 

@@ -125,7 +125,7 @@ Unregistered extensions are rejected at the allowlist check before reaching the 
 
 | Extension | Library | Behavior |
 |-----------|---------|----------|
-| `.pdf` | `pypdf >= 3.0` | Extract text page-by-page. Preserve heading hierarchy where detectable. Metadata from PDF info dict. |
+| `.pdf` | `pypdf >= 4.0` | Extract text page-by-page. Preserve heading hierarchy where detectable. Metadata from PDF info dict. |
 | `.docx` | `python-docx >= 1.0` | Extract paragraphs with heading levels. Preserve bold/italic as markdown. Tables as markdown tables. |
 | `.csv` | `csv` (stdlib) | Read with `csv.DictReader`. Render as a markdown table. Include row count and column names in metadata. **Not `pandas`** — stdlib is sufficient and avoids a ~150MB dependency. |
 | `.json` | `json` (stdlib) | Pretty-print as a fenced code block. If array-of-objects, also render as markdown table. |
@@ -197,13 +197,13 @@ S20 defines optional `.meta.yaml` sidecar files that provide hints to the agent.
 3. If the YAML is malformed, log a warning and continue without sidecar data.
 4. If not found, `ConversionResult.metadata` contains only converter-extracted info.
 
-This hook is the integration point for S20. **Validation boundary:** S03 performs raw YAML parse + merge only (no schema validation of sidecar field values). S20 defines the schema; the agent (S06) validates field values during ingestion. S03 never rejects a file due to sidecar content.
+This hook is the integration point for S20. **Validation boundary:** S03 performs raw YAML parse + merge only (no schema validation of sidecar field values in Phase 1). When S20 (Phase 4) is built, it registers a validation callback into S03's sidecar hook that validates field values (`priority`, `source_type`, `relates_to`, `source_url`) after YAML parse and before merge into `ConversionMetadata`. Until S20 is implemented, the hook performs raw merge with no field-level validation. S03 never rejects a file due to sidecar content.
 
 ## Acceptance Criteria
 
 - [ ] `Converter` protocol defined with `convert(Path) -> ConversionResult` and `supported_extensions() -> set[str]`
 - [ ] `ConversionResult` dataclass with `content: str`, `metadata: ConversionMetadata`, `warnings: list[str]`
-- [ ] `ConversionMetadata` TypedDict with optional typed fields: `title`, `author`, `page_count`, `word_count`, `dimensions`, `language`, plus sidecar fields (`source_url`, `source_type`, `priority`, `relates_to`, `notes`)
+- [ ] `ConversionMetadata` TypedDict with optional typed fields: `title`, `author`, `page_count`, `word_count`, `dimensions`, `language`, plus sidecar fields (`source_url`, `source_type`, `priority`, `relates_to`, `notes`). **Usage note**: All fields are optional (`total=False`), so consumers must use `.get()` or `in` checks for field access, not direct key indexing.
 - [ ] Converter registry maps extensions to converter instances; single lookup function `get_converter(ext) -> Converter | None`
 - [ ] **Tier 1**: `MarkdownConverter`, `PlainTextConverter`, `HTMLConverter` implemented
 - [ ] **Tier 2**: `PDFConverter`, `DocxConverter`, `CSVConverter`, `JSONConverter`, `NotebookConverter` implemented

@@ -407,7 +407,7 @@ All CLI commands return POSIX-standard exit codes:
 | 1 | General error | Unhandled exception, invalid arguments |
 | 2 | Usage error | Invalid subcommand, missing required args (click handles this) |
 | 3 | Config error | Invalid or missing configuration |
-| 4 | Daemon error | Daemon already running, not running, failed to start |
+| 4 | Daemon error | Daemon already running, not running, failed to start; also used by `agora process` when daemon is running (S08) |
 | 5 | Processing error | File processing failed (e.g., LLM error, conversion error) |
 
 ### I/O Conventions
@@ -458,11 +458,11 @@ tests/
 
 `agora init` scaffolds a new project:
 
-1. Create directories: `raw/`, `wiki/`, `.agora/`
+1. Create directories: `raw/`, `wiki/`, `wiki/concepts/`, `wiki/sources/`, `wiki/qa/`, `.agora/`
 2. Write `.agora/settings.json` with defaults (merged with any existing config)
 3. Write `.agora/daemon.log` (empty, for future logging)
-4. **Seed categories**: Create a minimal placeholder `_categories.md` with a YAML header only (`title: "Categories"`, `date_modified`). S07 provides a utility function for full category seeding that can be called separately (avoids coupling S01 to S07's file format).
-5. **Idempotency**: Running `agora init` twice is safe. Existing config is not overwritten unless explicitly merged.
+4. **Seed wiki files**: Create minimal placeholder `wiki/_index.md` (YAML header: `title: "Index"`, `date_modified`) and `wiki/_categories.md` (YAML header: `title: "Categories"`, `date_modified`). S07 provides utility functions for full index/category seeding that can be called separately (avoids coupling S01 to S07's file format).
+5. **Idempotency**: Running `agora init` twice is safe. Existing config is not overwritten unless explicitly merged. Directories and seed files are created with `exist_ok=True` / skip-if-exists semantics.
 
 ## Acceptance Criteria
 
@@ -474,9 +474,10 @@ tests/
 - [ ] **Phase 4 optional dependencies**: `dashboard = ["textual>=0.50", "rich>=13.0"]`, `charts = ["matplotlib>=3.8"]` in `[project.optional-dependencies]`
 - [ ] **`processing.max_qa_articles`**: config key for Q&A article limit (default: 10, used by S12)
 - [ ] **`tasks` dict pre-processing**: Pre-process `tasks` key before `dacite.from_dict()` to handle `dict[str, TaskConfig]` deserialization
-- [ ] `agora init` creates `raw/`, `wiki/`, `.agora/` directories
+- [ ] `agora init` creates `raw/`, `wiki/`, `wiki/concepts/`, `wiki/sources/`, `wiki/qa/`, `.agora/` directories
+- [ ] `agora init` creates minimal placeholder `wiki/_index.md` (YAML header: `title: "Index"`, `date_modified`) and `wiki/_categories.md` (YAML header: `title: "Categories"`, `date_modified`)
 - [ ] `agora init` writes default `.agora/settings.json` with all keys (including LLM config)
-- [ ] `agora init` is idempotent — running twice doesn't overwrite existing config (merge only)
+- [ ] `agora init` is idempotent — running twice doesn't overwrite existing config (merge only); directories use `exist_ok=True`, seed files skip if already present
 - [ ] **Typed config model**: `AgoraConfig` dataclass with nested `LLMConfig`, `ProcessingConfig`, `TaskConfig`
 - [ ] **No raw dict access**: All config access through typed dataclass attributes (not `config["llm"]["model"]`)
 - [ ] **LLM config**: `llm.model`, `llm.vision_model`, `llm.fallback_models`, `llm.context_window_override`, `llm.temperature`
@@ -489,14 +490,14 @@ tests/
 - [ ] Compiled defaults include all keys including `budgets` section with `daily_max_tokens` and `session_max_tokens` (users override only what they need)
 - [ ] **pyproject.toml**: `hatchling` build backend, `requires-python = ">=3.11"`, all dependencies with version ranges
 - [ ] **Dependency version constraints**: All deps pinned to major version ranges (`>=X,<Y`). No unpinned dependencies.
-- [ ] **CLI framework**: `click` for all subcommands with decorator-based definition and automatic `--help`
+- [ ] **CLI framework**: `click` for all subcommands with decorator-based definition and automatic `--help`. **Note**: `budget` is a `@cli.group()` (not a standalone command) with `reset` as its only v1 subcommand (see S17).
 - [ ] **Exit codes**: 0 (success), 1 (general error), 2 (usage error), 3 (config error), 4 (daemon error), 5 (processing error)
 - [ ] **I/O conventions**: data → stdout, status/errors → stderr. `--json` flag for machine-readable output.
 - [ ] **Test infrastructure**: `tests/` directory with `unit/`, `integration/`, `golden/`, `fixtures/`, `conftest.py`
 - [ ] **LLM mock strategy**: `LLMClient` injected via constructor; tests use mock returning canned `LLMResponse` objects
 - [ ] **Coverage target**: 80% minimum line coverage; critical paths 95%+
 - [ ] Tests: unit tests for config layering, precedence, missing files, and init idempotency
-- [ ] Tests: unit tests for typed config model (dataclass validation, type checking)
+- [ ] Tests: unit tests for typed config model (dataclass validation, type checking, including `dacite` coercion of nested `Path` fields from JSON strings and `Optional[Path]` fields)
 - [ ] Tests: unit tests for LLM config loading (primary, vision, fallback, task-specific)
 - [ ] Tests: unit tests for exit code correctness across commands
 
