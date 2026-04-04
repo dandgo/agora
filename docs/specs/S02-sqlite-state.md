@@ -306,7 +306,7 @@ On daemon startup (after opening the connection and setting pragmas):
 - [ ] `files` table: `id`, `path` (UNIQUE), `sha256`, `status`, `error`, `retries`, `retry_after` (nullable ISO 8601), `created_at`, `updated_at`
 - [ ] `metrics` table: `id`, `file_id` (FK), `tokens_input`, `tokens_output`, `estimated_cost_usd`, `processing_time_ms`, `articles_created`, `articles_updated`, `timestamp`
 - [ ] `budgets` table: `id`, `scope`, `window_start`, `tokens_used`, `cost_usd` (UNIQUE on scope + window_start)
-- [ ] `file_articles` table: `file_id` (FK), `article_path` (composite PK). Maps raw files to wiki articles produced. Populated by S07 on article write; queried by S08 catch-up scan for reconciliation and S14 for retraction.
+- [ ] `file_articles` table: `file_id` (FK), `article_path` (composite PK). Maps raw files to wiki articles produced. Populated by S08's orchestrator after each `write_article` call (not by S07's WikiWriter — see S07 C-03 fix). Queried by S08 catch-up scan for reconciliation and S14 for retraction.
 - [ ] `search_fts` FTS5 virtual table: `article_path` (UNINDEXED), `title`, `tags`, `categories`, `body` (tokenizer: `porter unicode61`)
 - [ ] Indexes on: `files(sha256)`, `files(status)`, `metrics(file_id)`, `budgets(scope, window_start)`
 - [ ] SHA-256 hashing utility: compute hash for any file path using `hashlib.sha256()` with 64KB chunks

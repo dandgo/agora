@@ -25,6 +25,7 @@ Implement `agora archive` — moves stale or orphaned articles to `wiki/_archive
 - [ ] **Orphaned criterion**: every source in frontmatter has been retracted or deleted from `raw/`
 - [ ] Move matched articles to `wiki/_archive/` preserving subdirectory structure
 - [ ] Remove archived articles from `_index.md` and `_categories.md`
+- [ ] Delete archived articles from FTS index: `DELETE FROM search_fts WHERE article_path = ?`
 - [ ] Strip `[[wikilinks]]` to archived articles from remaining articles; leave `<!-- archived: title -->` comment
 - [ ] `--dry-run` lists candidates without moving. **Note**: This is a simple skip-execution flag (if set, list candidates and exit without moving files). It is unrelated to S16's `DryRunWriter` abstraction, which suppresses LLM-driven wiki writes.
 - [ ] Archived articles are not deleted — restore by moving back to `wiki/`

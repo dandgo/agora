@@ -226,3 +226,4 @@ Raw content is always placed in the **user message** with delimiters, never in t
 - **NFR-03** — Bounded context per operation relative to wiki size
 - **NFR-04** — LLM is sole author
 - **NFR-12** — Prompt injection defense (raw content in user message with delimiters, never system prompt)
+- Per **ADR-018** — native tool/function calling (not free-text parsing)

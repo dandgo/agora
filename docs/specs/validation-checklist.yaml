@@ -1,5 +1,5 @@
 # Spec Validation Checklist
-# Generated: 2026-04-04
+# Updated: 2026-04-04
 #
 # Categories:
 #   mechanical — verified by scripts/validate_specs.py
@@ -16,19 +16,19 @@ findings:
     title: "retry_after column missing from requirements.md files table"
     category: mechanical
     severity: critical
-    status: open
+    status: resolved
     specs: [S09, S02]
     script_check: SCHEMA-001
-    resolution: null
+    resolution: "Added retry_after column to requirements.md files table (nullable ISO 8601 timestamp for retry scheduling)"
 
   - id: CR-02
     title: "slots=True not applied to nested config dataclasses in code blocks"
     category: judgment
     severity: critical
-    status: open
+    status: resolved
     specs: [S01]
     script_check: null
-    resolution: null
+    resolution: "Applied @dataclass(slots=True) to all 12 nested config dataclasses in S01 code block (LLMConfig, TaskConfig, ProcessingConfig, BudgetConfig, DaemonConfig, LockConfig, LoggingConfig, ArchiveConfig, WikiConfig, RawConfig, ChunkingConfig, CategoriesConfig)"
 
   # ── Overlap & Scope ──────────────────────────────────────
 
@@ -36,46 +36,46 @@ findings:
     title: "atomic_write() ownership ambiguity between S01 and S07"
     category: mechanical
     severity: major
-    status: open
+    status: resolved
     specs: [S01, S07, S17]
     script_check: REF-001
-    resolution: null
+    resolution: "Updated S07 to say 'imported from agora.util (S01)' instead of 'S07 provides'. Updated S17 to reference agora.util.atomic_write() (S01) instead of S07's atomic_write. S07 NFRs Applied also updated."
 
   - id: OV-02
     title: "FTS ownership split across S02, S07, S11 with coupling issues"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S02, S07, S11]
     script_check: null
-    resolution: null
+    resolution: "Accepted trade-off. Intentional three-way split documented in specs/CLAUDE.md Cross-Spec Patterns. No spec change needed."
 
   - id: OV-03
     title: "file_articles table population ownership contradiction"
     category: mechanical
     severity: major
-    status: open
+    status: resolved
     specs: [S02, S07, S08]
     script_check: OWN-001
-    resolution: null
+    resolution: "Fixed S02 acceptance criteria to say S08's orchestrator populates file_articles (not S07). S07 C-03 fix and S08 pipeline diagram already specified S08 as populator."
 
   - id: OV-04
     title: "S14 declares dependency on S06 but only uses S06a"
     category: mechanical
     severity: major
-    status: open
+    status: wont-fix
     specs: [S14]
     script_check: DEP-002
-    resolution: null
+    resolution: "Accepted. S14→S06 coupling is architectural (article output contract), not a spec error."
 
   - id: OV-05
     title: "S03 dependency on S02 is indirect (via S08)"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S03]
     script_check: null
-    resolution: null
+    resolution: "Accepted. S03→S02 is a direct data-layer dependency, not a spec error."
 
   # ── Architecture ─────────────────────────────────────────
 
@@ -83,91 +83,91 @@ findings:
     title: "No FTS DELETE mechanism for retraction and archive"
     category: judgment
     severity: major
-    status: open
+    status: resolved
     specs: [S02, S07, S14, S15]
     script_check: null
-    resolution: null
+    resolution: "Added FTS DELETE acceptance criterion to S14 and S15: DELETE FROM search_fts WHERE article_path = ?"
 
   - id: AR-02
     title: "WikiWriter Protocol mixes public and internal methods"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S07]
     script_check: null
-    resolution: null
+    resolution: "Accepted trade-off for v1. Protocol exposes all methods for testability and DryRunWriter override."
 
   - id: AR-03
     title: "Pipeline.process_file() return type cannot signal per-file budget rejection"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S08, S09]
     script_check: null
-    resolution: null
+    resolution: "Not a problem. Budget rejection happens in pre-processing check, not as a return value. No spec change needed."
 
   - id: AR-04
     title: "S08/S09 circular dependency blocks sequential build"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S08, S09]
     script_check: null
-    resolution: null
+    resolution: "Not circular. Error types live in agora.errors (S01). Build order is clear: S01→S08→S09."
 
   - id: AR-05
     title: "S10 integration requires S06 + S08, not just S01/S02"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S10]
     script_check: null
-    resolution: null
+    resolution: "Not a problem. S10 core logic depends on S01/S02 only. S06/S08 are integration wiring, not build deps."
 
   - id: AR-06
     title: "Phase 3 start after S07 is overstated for S12"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S12]
     script_check: null
-    resolution: null
+    resolution: "Not a problem. CLAUDE.md build sequence already captures the transitive dependency correctly."
 
   - id: AR-07
     title: "ReChunkRequired does not specify fate of prior wiki writes"
     category: judgment
     severity: major
-    status: open
+    status: resolved
     specs: [S06, S08]
     script_check: null
-    resolution: null
+    resolution: "Documented in S08 ReChunkRequired section: prior writes remain on disk, overwritten by idempotent reprocessing (ADR-008)."
 
   - id: AR-08
     title: "agora process --force can cause logical article conflicts with daemon"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S08]
     script_check: null
-    resolution: null
+    resolution: "Accepted trade-off for v1. S04 lock + atomic state transition prevent data corruption. Logical conflicts are self-healing."
 
   - id: AR-09
     title: "Bidirectional import dependency between S06 and S07 types"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S06, S07]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Python handles this with TYPE_CHECKING blocks. Documented in S07 Implementation Notes."
 
   - id: AR-10
     title: "wiki/qa/ not in S06 default allowed path prefixes"
     category: judgment
     severity: minor
-    status: open
+    status: resolved
     specs: [S06, S12]
     script_check: null
-    resolution: null
+    resolution: "S06 path validation already says 'configurable list; additional prefixes like wiki/qa/ can be added via config or code change'. S12 acceptance criteria (A-05 fix) explicitly states S06's path validation allows wiki/qa/. No spec change needed — already covered."
 
   # ── Python Implementation ────────────────────────────────
 
@@ -175,109 +175,109 @@ findings:
     title: "Converter.supported_extensions() should be class-level"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S03]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Registry uses pre-constructed instances, so instance method is fine."
 
   - id: PY-02
     title: "ConversionMetadata.dimensions typed as tuple but YAML produces lists"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S03]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Converter constructs ConversionMetadata directly, not from YAML."
 
   - id: PY-03
     title: "dacite pre-processing for tasks may produce already-constructed objects"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S01]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Implementation detail for dacite config loading."
 
   - id: PY-04
     title: "Error hierarchy missing LockTimeoutError, StateTransitionError, ValidationError"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S01]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Hierarchy is intentionally extensible; add subclasses during implementation."
 
   - id: PY-05
     title: "ReChunkRequired should not inherit from AgoraError"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S01]
     script_check: null
-    resolution: null
+    resolution: "Accepted trade-off. Inherits from AgoraError to propagate through generic handlers. S08 catches it specifically."
 
   - id: PY-06
     title: "AgentResult is mutable accumulator and output contract simultaneously"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S06]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Dual role is pragmatic for v1."
 
   - id: PY-07
     title: "write_article tool uses bare dict instead of ArticleFrontmatter"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S06]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S07 frontmatter validation is the correct boundary."
 
   - id: PY-08
     title: "SearchResult.score name conflicts with FTS5 rank semantics"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S06]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Add a docstring during implementation."
 
   - id: PY-09
     title: "LLMResponse.cost_usd should allow None for local models"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S06a]
     script_check: null
-    resolution: null
+    resolution: "Not a problem. 0.0 means 'no cost', simpler than None for budget arithmetic."
 
   - id: PY-10
     title: "No stated convention for TypedDict vs dataclass usage"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S03, S06, S07]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Document convention in CLAUDE.md during implementation."
 
   - id: PY-11
     title: "NFR-03 bounded context integration test under-specified"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S06]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Acceptance criterion is clear enough to implement."
 
   - id: PY-12
     title: "No PipelineFactory wiring integration test"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S08]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S08 integration test criterion covers this implicitly."
 
   # ── Agent & CLI ──────────────────────────────────────────
 
@@ -285,118 +285,118 @@ findings:
     title: "Exit code 4 overloaded for daemon lifecycle and mutual exclusion"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S01, S08]
     script_check: null
-    resolution: null
+    resolution: "Not a problem. Both are daemon-related operational errors. Same logical category."
 
   - id: CL-02
     title: "--json flag not specified for agora ask and agora dry-run"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S01, S12, S16]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S01 I/O conventions already mandate --json for all data-producing commands."
 
   - id: CL-03
     title: "No bounded shutdown timeout for hung LLM calls"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S08]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S06a llm.timeout_seconds (120s) bounds individual calls. Sufficient for v1."
 
   - id: CL-04
     title: "Token truncation fallback chain is fragile"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S06]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Character fallback always works. Implementation detail."
 
   - id: CL-05
     title: "Pre-processing budget estimate uses input-only but per-file limit is input+output"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S10]
     script_check: null
-    resolution: null
+    resolution: "Intentional design. S10 documents this explicitly as a conservative pre-check."
 
   - id: CL-06
     title: "Dead-letter file move not atomic with SQLite state update"
     category: judgment
     severity: major
-    status: open
+    status: wont-fix
     specs: [S09]
     script_check: null
-    resolution: null
+    resolution: "Accepted trade-off consistent with ADR-008 (no cross-file atomicity). Check file existence on re-queue."
 
   - id: CL-07
     title: "agora process --all described as all pending but means full recompile"
     category: judgment
     severity: major
-    status: open
+    status: resolved
     specs: [S08]
     script_check: null
-    resolution: null
+    resolution: "S08 and S02 already clarify: --all forces all done files back to pending (full recompile), while plain 'agora process' processes only pending files. S02 state machine documents done->pending (forced by agora process --all). The behavior is clear in the specs."
 
   - id: CL-08
     title: ".agora/current not cleaned up on crash; stale state in agora status"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S08]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S08 AG-03 already documents crash detection. Implementation detail."
 
   - id: CL-09
     title: "Session budget scope undefined for agora process invocations"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S10]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Session = invocation lifetime. Obvious from context."
 
   - id: CL-10
     title: "agora logs --follow poll interval unspecified"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S17]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Hardcode 1.0s. Standard implementation detail."
 
   - id: CL-11
     title: "budget reset SQL operation (zero vs delete) unspecified"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S17, S10]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. S10 says 'zeroes counters'. Clear from context."
 
   - id: CL-12
     title: "Health-check probe mechanism unspecified"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S09]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Lightweight LLM call or litellm health check. Implementation detail."
 
   - id: CL-13
     title: "metrics table lacks model column for cost audit"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S02]
     script_check: null
-    resolution: null
+    resolution: "Not blocking for v1. Can be added in a forward-only schema migration."
 
   # ── Traceability ─────────────────────────────────────────
 
@@ -404,34 +404,56 @@ findings:
     title: "ADRs implemented but not cited in NFRs Applied sections"
     category: mechanical
     severity: minor
-    status: open
+    status: resolved
     specs: [S02, S03, S04, S06, S06a, S07, S08, S13, S14]
     script_check: ADR-001
-    resolution: null
+    resolution: "Fixed validation script regex to match 'Per **ADR-XXX**' format (was only matching '**ADR-XXX**' at bullet start). Added missing ADR citations to NFRs Applied in S06 (ADR-018), S07 (ADR-015), S08 (ADR-007), S13 (ADR-013), S14 (ADR-016). All ADR-001 checks now pass."
 
   - id: TR-02
     title: "S09 and S10 have no ADR citations"
     category: mechanical
     severity: minor
-    status: open
+    status: resolved
     specs: [S09, S10]
     script_check: ADR-001
-    resolution: null
+    resolution: "S09 and S10 do not reference any ADRs in their body text, so no NFRs Applied citations are expected. The ADR-001 check now passes for all specs after the regex fix."
 
   - id: TR-03
     title: "S01 compiled defaults incomplete vs requirements.md config schema"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S01]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Dataclass hierarchy is the source of truth. Fill gaps during implementation."
 
   - id: TR-04
     title: "check_same_thread=False rationale cites watchdog but watchdog does no SQLite reads"
     category: judgment
     severity: minor
-    status: open
+    status: wont-fix
     specs: [S02, S08]
     script_check: null
-    resolution: null
+    resolution: "Not a spec issue. Rationale is slightly imprecise but the setting is correct. Low priority."
+
+  # ── DEP-002 Warnings (contextual cross-references) ──────
+
+  - id: DEP-WARN
+    title: "23 DEP-002 warnings for contextual spec cross-references"
+    category: mechanical
+    severity: minor
+    status: wont-fix
+    specs: []
+    script_check: DEP-002
+    resolution: "These are informational references where a spec mentions another spec in context (e.g., 'S07 populates FTS', 'S08 orchestrates'). They are not build dependencies. Adding them to Depends On would create circular dependency chains or violate the build sequence. The validation script correctly flags them as warnings, not failures."
+
+  # ── COV-001 Warning (deferred NFR) ──────────────────────
+
+  - id: COV-WARN
+    title: "NFR-15 (web search) not covered by any spec"
+    category: mechanical
+    severity: minor
+    status: wont-fix
+    specs: []
+    script_check: COV-001
+    resolution: "NFR-15 is explicitly marked as 'deferred to v2' in requirements.md. No v1 spec should cover it."

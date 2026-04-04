@@ -229,6 +229,7 @@ The daemon re-reads `.agora/settings.json` before processing each file. This all
 
 **On `ReChunkRequired` signal (C-01 fix):**
 - S08 owns the re-chunk depth counter. When S06 raises `ReChunkRequired(current_chunk_size)`, S08 catches it, increments `rechunk_depth` (initialized to 0 at the start of each file), re-invokes S06a's chunking engine with `chunk_size = current_chunk_size // 2`, and re-runs the agent on the new chunks. If `rechunk_depth > 2`, S08 classifies the file as a permanent error ("exceeds re-chunk depth limit") and delegates to S09 for dead-letter handling. The depth counter is per-file, not per-chunk — it resets for each new file in the processing queue.
+- **Fate of prior writes**: Articles written to wiki by prior chunks remain on disk. Re-chunking reprocesses the file from scratch, and idempotent article writes (via `atomic_write()`) overwrite the prior output. This is consistent with the crash recovery strategy (ADR-008: idempotent reprocessing).
 
 **On any other error:**
 - S09 (Error Handling) decides: transient (retry with backoff) or permanent (mark failed, record error)
@@ -372,4 +373,5 @@ Both `agora start` (daemon) and `agora process` use the same `PipelineFactory` t
 - **NFR-09** — Atomic writes during daemon file operations
 - Per **ADR-003** — synchronous daemon with watchdog thread
 - Per **ADR-004** — pipeline orchestration in daemon
+- Per **ADR-007** — atomic PID file write via `agora.util.atomic_write()`
 - Per **ADR-019** — shared pipeline factory for `agora process` and daemon

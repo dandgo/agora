@@ -164,7 +164,7 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - [ ] Category management: agent consults `_categories.md` before creating new categories, prefers existing parents
 - [ ] `agora init` creates minimal placeholder `_index.md` and `_categories.md` in `wiki/`, plus `wiki/concepts/`, `wiki/sources/`, and `wiki/qa/` directories (see S01); S07 provides `seed_categories()` utility for full seeding from `config.categories.seed`
 - [ ] **FTS index updated on article write**: S07 owns the FTS population trigger — insert/update `search_fts` on every article write. S02 creates the table, S11 queries it.
-- [ ] **Atomic write utility**: `atomic_write(target, content)` defined in `agora.util` (S01, Phase 0); S07 re-exports for convenience. S13, S14, S15, S17 import from `agora.util` directly.
+- [ ] **Atomic write usage**: `atomic_write(target, content)` imported from `agora.util` (S01, Phase 0). S07 re-exports for convenience. S13, S14, S15, S17 import from `agora.util` directly.
 - [ ] **`file_articles` tracking (C-03 fix)**: S08's orchestrator (not WikiWriter) populates the `file_articles` table. After each `write_article` call returns a `WriteResult`, S08 inserts a row into S02's `file_articles` table mapping the current raw `file_id` to the article path written. This design keeps WikiWriter stateless (it does not need to know which raw file is being processed) while ensuring the mapping is always recorded. The orchestrator knows both the raw file ID and the article path from the `WriteResult`. This enables O(1) reconciliation during S08 catch-up scan and efficient retraction (S14).
 - [ ] **Temp file same directory**: temp files created in same directory as target (same-filesystem guarantee for atomic rename)
 - [ ] **os.fsync() before rename**: all writes flush to disk before atomic rename for durability
@@ -189,7 +189,8 @@ When the agent processes a file, S07 writes multiple files in sequence:
 - **NFR-02** — No vector DB or embeddings
 - **NFR-05** — Compatible with Obsidian as viewer
 - **NFR-06** — No article version history: old versions are replaced on rewrite (negative constraint — S07 must NOT preserve old versions)
-- **NFR-09** — Atomic writes (temp file + rename). S07 provides `atomic_write()` as a shared utility — S13, S14, S15 reuse it for their wiki modifications.
+- **NFR-09** — Atomic writes (temp file + rename). `atomic_write()` is defined in `agora.util` (S01); S07 re-exports for convenience. S13, S14, S15 import from `agora.util` directly.
+- Per **ADR-015** — `DryRunWriter` implements `WikiWriter` protocol for preview mode
 
 ## Implementation Notes
 

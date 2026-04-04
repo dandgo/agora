@@ -95,7 +95,10 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 - `docs/requirements.md` — full requirements document with FRs, NFRs, and design details
 - `docs/specs/` — 22 implementation specs organized in 4 phases (see `docs/specs/CLAUDE.md`)
+- `docs/specs/validation-checklist.yaml` — single source of truth for all spec findings (status, severity, resolution)
+- `docs/validation-report.md` — latest validation run summary
 - `docs/architecture/decisions/` — 20 ADRs (see `docs/architecture/decisions/CLAUDE.md`)
+- `scripts/validate_specs.py` — deterministic cross-reference checks (10 checks, run from project root)
 
 ## Spec Validation
 

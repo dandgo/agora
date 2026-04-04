@@ -29,7 +29,7 @@ Implement four utility commands: `agora config` (show effective configuration an
 - [ ] `agora config` displays effective configuration (merged from all layers) with source annotations
 - [ ] `agora config set <key> <val>` updates project-level `.agora/settings.json`
 - [ ] **Config set validation**: reject unknown keys, validate value types against `AgoraConfig` dataclass (S01). Nested keys use dot notation (e.g., `llm.model`).
-- [ ] **Config set atomicity**: `agora config set` writes config file atomically (temp + rename via S07's `atomic_write`). The daemon re-reads `.agora/settings.json` before processing each file (see S08 Config Reload section). No lock needed — daemon reads once per cycle.
+- [ ] **Config set atomicity**: `agora config set` writes config file atomically (temp + rename via `agora.util.atomic_write()`, see S01). The daemon re-reads `.agora/settings.json` before processing each file (see S08 Config Reload section). No lock needed — daemon reads once per cycle.
 - [ ] `agora stats` displays: article count, word count, recent additions, orphan count, processing metrics
 - [ ] Stats sourced from SQLite `metrics` table and wiki file scan. **Success/failure counts** are derived from the `files` table (`SELECT COUNT(*) FROM files WHERE status = 'done'` / `'failed'`), not from the `metrics` table (which tracks per-operation metrics, not aggregate counts).
 - [ ] **`avg_article_word_count`**: Derived on demand by scanning wiki articles (`wiki/**/*.md`) and computing `sum(word_count) / count(articles)`. Not stored in the `metrics` table — computed at display time by `agora stats`.

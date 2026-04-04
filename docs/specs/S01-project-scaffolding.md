@@ -223,7 +223,7 @@ Configuration is loaded into a typed dataclass hierarchy (not raw dicts):
 from dataclasses import dataclass, field
 from pathlib import Path
 
-@dataclass
+@dataclass(slots=True)
 class LLMConfig:
     model: str = "claude-opus-4-6"
     vision_model: str | None = None
@@ -232,11 +232,11 @@ class LLMConfig:
     temperature: float = 0.0
     timeout_seconds: int = 120  # Per-call timeout for litellm.completion()
 
-@dataclass
+@dataclass(slots=True)
 class TaskConfig:
     model: str | None = None  # Falls back to LLMConfig.model if None
 
-@dataclass
+@dataclass(slots=True)
 class ProcessingConfig:
     max_file_size_mb: int = 50
     max_agent_iterations: int = 10
@@ -246,7 +246,7 @@ class ProcessingConfig:
     max_qa_articles: int = 10  # Max articles read per Q&A query (S12)
     max_qa_depth: int = 2       # Max wikilink traversal depth for Q&A (S12)
 
-@dataclass
+@dataclass(slots=True)
 class BudgetConfig:
     per_file_max_tokens: int = 100_000
     daily_max_tokens: int = 1_000_000
@@ -255,41 +255,41 @@ class BudgetConfig:
     session_max_usd: float = 20.0
     alert_threshold_pct: float = 80.0
 
-@dataclass
+@dataclass(slots=True)
 class DaemonConfig:
     pid_file: Path = Path(".agora/daemon.pid")
     log_path: Path = Path(".agora/daemon.log")
 
-@dataclass
+@dataclass(slots=True)
 class LockConfig:
     timeout_seconds: int = 30
 
-@dataclass
+@dataclass(slots=True)
 class LoggingConfig:
     level: str = "INFO"
     max_size_mb: int = 50
     rotation_count: int = 3
     log_file: Path = Path("~/.agora/agora.log")
 
-@dataclass
+@dataclass(slots=True)
 class ArchiveConfig:
     stale_days: int = 180
 
-@dataclass
+@dataclass(slots=True)
 class WikiConfig:
     path: Path = Path("wiki")
     language: str = "en"
 
-@dataclass
+@dataclass(slots=True)
 class RawConfig:
     path: Path = Path("raw")
     watch: bool = True
 
-@dataclass
+@dataclass(slots=True)
 class ChunkingConfig:
     context_reserve_pct: int = 40
 
-@dataclass
+@dataclass(slots=True)
 class CategoriesConfig:
     seed: list[str] = field(default_factory=list)
 

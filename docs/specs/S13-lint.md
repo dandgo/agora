@@ -63,3 +63,4 @@ To prevent scope creep, v1 lint implements a **fixed set of 5 rules**. Each rule
 ## NFRs Applied
 
 - **NFR-09** — Atomic writes for any auto-fixes
+- Per **ADR-013** — deterministic lint rules only in v1 (no LLM calls)

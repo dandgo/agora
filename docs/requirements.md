@@ -356,6 +356,7 @@ Single database at `<project>/.agora/state.db`. Forward-only — no retroactive 
 | `status` | TEXT NOT NULL | `pending` / `processing` / `done` / `failed` |
 | `error` | TEXT | Last error message (if `failed`) |
 | `retries` | INTEGER DEFAULT 0 | Attempt count |
+| `retry_after` | TEXT | Nullable ISO 8601 timestamp for retry scheduling (S08, S09) |
 | `created_at` | TEXT | ISO 8601 — first seen |
 | `updated_at` | TEXT | ISO 8601 — last state change |
 

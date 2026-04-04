@@ -85,7 +85,7 @@ RE_SECTION_H2 = re.compile(r"^## (.+)$", re.MULTILINE)
 RE_DEP_BULLET = re.compile(r"^- \*\*(S\d{2}[a-z]?)\*\*", re.MULTILINE)
 RE_REQ_ROW = re.compile(r"^\| ((?:FR|NFR)-\d+) \|", re.MULTILINE)
 RE_NFR_BULLET = re.compile(
-    r"^- \*\*((?:NFR|ADR)-\d+)\*\*", re.MULTILINE
+    r"^- (?:Per )?\*\*((?:NFR|ADR)-\d+)\*\*", re.MULTILINE
 )
 RE_SPEC_REF = re.compile(r"\bS(\d{2}[a-z]?)\b")
 RE_ADR_REF = re.compile(r"\bADR-(\d{3})\b")
