@@ -1,0 +1,39 @@
+# S12 — Q&A System
+
+## Summary
+
+Implement `agora ask "<question>"` — LLM-powered Q&A that uses FTS to narrow candidates, then has the agent read and follow wikilinks to synthesize an answer with source citations. Answers optionally persist back into the wiki (accretion).
+
+## Requirements Covered
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-20 | Q&A interface against wiki content | Should |
+| FR-21 | Q&A outputs persisted into wiki | Should |
+
+## Depends On
+
+- **S06** — agent/LLM integration for answer synthesis
+- **S11** — FTS search to narrow candidate articles
+
+## Design References
+
+- **Q&A System**: `docs/requirements.md` — Q&A System section
+- **Search vs. Ask**: `docs/requirements.md` — `agora ask` flow (FTS → agent reads → synthesize → persist)
+
+## Acceptance Criteria
+
+- [ ] `agora ask "<question>"` triggers LLM-powered Q&A
+- [ ] FTS narrows candidate articles (top N by relevance)
+- [ ] Agent reads candidates, follows `[[wikilinks]]` as needed for deeper context
+- [ ] LLM synthesizes answer with source citations (wikilinks to articles used)
+- [ ] Output formats: markdown to terminal (default)
+- [ ] Answer persistence: optionally writes answer back into wiki as a new or updated article
+- [ ] Persistence controlled by config or CLI flag (e.g., `--persist`)
+- [ ] Budget tracking applies to Q&A operations (S10)
+- [ ] Tests: integration tests with mock LLM for question → answer flow
+
+## NFRs Applied
+
+- **NFR-03** — O(1) context (agent reads only relevant articles, not entire wiki)
+- **NFR-04** — LLM is sole author of persisted answers

@@ -12,6 +12,17 @@ Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpath
 
 Pre-implementation. The full specification lives in `docs/requirements.md`. No application code exists yet.
 
+## Specs
+
+Implementation specs live in `docs/specs/`. Each file (`S01` through `S21`) covers a discrete implementation unit derived from the requirements, organized in 4 phases:
+
+- **Phase 1 — Foundation** (S01-S05): config, SQLite state, format conversion, file locking, logging
+- **Phase 2 — Core Pipeline** (S06-S10): ReAct agent, wiki structure, daemon lifecycle, error handling, token budgets
+- **Phase 3 — Features** (S11-S16): search, Q&A, lint, retract, archive, dry-run
+- **Phase 4 — Polish** (S17-S21): utility commands, wiki language, dashboard, sidecar metadata, output formats
+
+Cross-cutting concerns (testing FR-18, security NFR-12, atomic writes NFR-09) are baked into each relevant spec as acceptance criteria rather than standalone tasks.
+
 ## Architecture
 
 ```

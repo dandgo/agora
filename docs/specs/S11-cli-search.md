@@ -1,0 +1,37 @@
+# S11 — CLI Search (FTS5)
+
+## Summary
+
+Implement `agora search <query>` — a deterministic, no-LLM search over wiki content using SQLite FTS5. The FTS index is rebuilt incrementally on each article write. Supports prefix queries and boolean operators.
+
+## Requirements Covered
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-22 | CLI search over wiki content | Should |
+
+## Depends On
+
+- **S02** — SQLite `search_fts` virtual table
+- **S07** — wiki structure (articles must exist to index)
+
+## Design References
+
+- **Search vs. Ask**: `docs/requirements.md` — Search vs. Ask section (FTS5 details)
+- **SQLite State Schema**: `docs/requirements.md` — `search_fts` table definition
+
+## Acceptance Criteria
+
+- [ ] FTS5 virtual table over: `article_path`, `title`, `tags`, `categories`, `body`
+- [ ] Tokenizer: `porter unicode61`
+- [ ] FTS index rebuilt incrementally on each article write (not full rebuild)
+- [ ] `agora search <query>` returns ranked list: title, matched snippet, relevance score
+- [ ] Supports prefix queries (e.g., `transform*`)
+- [ ] Supports boolean operators: `AND`, `OR`, `NOT`
+- [ ] No LLM call — purely deterministic local lookup
+- [ ] Output formatted for terminal (truncated snippets, highlighted matches if possible)
+- [ ] Tests: unit tests for indexing, query parsing, ranking, boolean operators
+
+## NFRs Applied
+
+None beyond general testing (FR-18).

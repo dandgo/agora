@@ -1,0 +1,39 @@
+# S14 — Source Retraction
+
+## Summary
+
+Implement `agora retract <file>` — traces provenance in SQLite, finds wiki articles referencing the file, demotes single-source articles to stub, rewrites multi-source articles excluding the retracted source, updates indexes and backlinks, and moves the raw file to `raw/_retracted/`.
+
+## Requirements Covered
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| FR-25 | `agora retract <file>` traces provenance, flags/rewrites affected articles | Should |
+
+## Depends On
+
+- **S02** — SQLite state for provenance lookup
+- **S06** — agent for rewriting multi-source articles
+- **S07** — wiki structure for index/backlink updates
+- **S04** — file locking (retract is a write command)
+
+## Design References
+
+- **Source Retraction**: `docs/requirements.md` — Source Retraction section (full algorithm)
+
+## Acceptance Criteria
+
+- [ ] Look up content hash and provenance in SQLite
+- [ ] Find wiki articles referencing the file in `sources` frontmatter
+- [ ] **Single-source articles**: demote to `stub`, add `[retracted source]` notice
+- [ ] **Multi-source articles**: rewrite excluding retracted source (via agent)
+- [ ] Update `_index.md` and backlinks
+- [ ] Move raw file to `raw/_retracted/`
+- [ ] `raw/_retracted/` auto-created if needed
+- [ ] Acquires write lock (S04)
+- [ ] Budget tracking for any LLM rewrites (S10)
+- [ ] Tests: unit tests for provenance lookup, integration tests for single/multi-source retraction
+
+## NFRs Applied
+
+- **NFR-09** — Atomic writes for article updates
