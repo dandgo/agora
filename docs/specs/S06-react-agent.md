@@ -1,8 +1,10 @@
-# S06 — ReAct Agent & LLM Integration
+# S06 — ReAct Agent Orchestration
 
 ## Summary
 
-Implement the central ReAct (Reason+Act) agent that orchestrates the ingestion pipeline. Integrates with LLMs via `litellm`, implements dynamic chunk sizing relative to model context window, and follows the observe → think → act → reflect loop. The agent reads raw content, classifies it, extracts concepts, identifies relationships, and produces structured wiki articles.
+Implement the ReAct (Reason+Act) agent that orchestrates the ingestion pipeline. Follows the observe → think → act → reflect loop, using a fixed set of tools to read wiki state, create/update articles, and maintain indexes. The agent reads converted content (from S03), consults the wiki index, extracts concepts, identifies relationships, and produces structured wiki articles.
+
+LLM communication, context window management, and document chunking are handled by S06a (LLM Client & Chunking Engine). This spec owns only the agent loop, tool definitions, prompt structure, article matching, and output contract.
 
 ## Requirements Covered
 
@@ -10,18 +12,17 @@ Implement the central ReAct (Reason+Act) agent that orchestrates the ingestion p
 |----|------------|----------|
 | FR-05 | Agent produces structured wiki `.md` from raw content | Must |
 | FR-06 | ReAct loop: reason before acting | Must |
-| FR-07 | Dynamic chunk sizing relative to model context window | Must |
 
 ## Depends On
 
-- **S01** — config for LLM provider, model, API key, context window override
+- **S01** — config for agent behavior settings
 - **S02** — SQLite state for file tracking
 - **S03** — format conversion (raw → markdown input)
+- **S06a** — LLM client and chunking engine (all LLM calls go through S06a)
 
 ## Design References
 
 - **ReAct Agent**: `docs/requirements.md` — ReAct Agent section (observe/think/act/reflect loop, O(1) context)
-- **Context-Aware Chunking**: `docs/requirements.md` — Context-Aware Chunking section (formula, strategies)
 - **Conflict Resolution**: `docs/requirements.md` — Conflict Resolution section
 - **Security**: `docs/requirements.md` — Security section (prompt injection defense)
 
@@ -166,10 +167,6 @@ Raw content is always placed in the **user message** with delimiters, never in t
 
 ## Acceptance Criteria
 
-- [ ] LLM integration via `litellm` — supports Anthropic, OpenAI, Ollama, OpenRouter, LM Studio
-- [ ] Context window resolution chain: `litellm` → `llm.context_window_override` → 8,192 fallback
-- [ ] Dynamic chunk sizing: `available_tokens = context_window - system_prompt - index_overhead - output_reserve`, chunk = 60% of available
-- [ ] Chunking strategies: context-aware (default), map-reduce (large docs), hierarchical summarization (structured docs)
 - [ ] ReAct loop: observe (detect file) → think (classify, extract concepts) → act (create/update articles) → reflect (verify)
 - [ ] O(1) context: loads `_index.md` + `_categories.md` at startup, reads only related articles per file
 - [ ] Concept merging: consults `_index.md` before creating new articles to detect existing matches
@@ -182,8 +179,9 @@ Raw content is always placed in the **user message** with delimiters, never in t
 - [ ] **Article matching**: 4-step algorithm (slug match → index search → FTS fuzzy → LLM confirmation) before creating new articles; match threshold configurable (default 0.8)
 - [ ] **Filename generation**: `kebab-case` slug of title; concepts in `wiki/concepts/`, sources in `wiki/sources/`; numeric suffix for collisions
 - [ ] **Prompt structure**: fixed system prompt, user message template with `<input_content>` delimiters, tool-call-only output (no free-text)
-- [ ] **Output parsing**: agent uses LLM tool/function calling; malformed tool calls trigger a retry with error feedback; 2 consecutive parse failures → file marked `failed`
-- [ ] Tests: integration tests with mock LLM returning canned tool call responses
+- [ ] **Output parsing**: agent uses LLM tool/function calling (via S06a `LLMClient`); malformed tool calls trigger a retry with error feedback; 2 consecutive parse failures → file marked `failed`
+- [ ] All LLM calls go through S06a `LLMClient` — no direct `litellm` imports in agent code
+- [ ] Tests: integration tests with mock `LLMClient` returning canned tool call responses
 - [ ] Tests: article matching algorithm tested with exact, fuzzy, and no-match scenarios
 - [ ] Tests: reflection validation tested with valid and invalid frontmatter/wikilinks
 
@@ -191,5 +189,4 @@ Raw content is always placed in the **user message** with delimiters, never in t
 
 - **NFR-03** — O(1) context per operation relative to wiki size
 - **NFR-04** — LLM is sole author
-- **NFR-11** — Context window fallback chain
 - **NFR-12** — Prompt injection defense (raw content in user message with delimiters, never system prompt)
