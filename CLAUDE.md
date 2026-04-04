@@ -41,7 +41,7 @@ Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is stri
 
 ## Experts Review
 
-A 5-reviewer validation of all specs and requirements lives in `docs/experts-report.md`. It tracks 73 findings (10 critical, 34 major, 29 minor) with checkbox progress. Consult this report before modifying any spec — it identifies known gaps, overlaps, and inconsistencies that must be resolved.
+A 5-reviewer validation of all specs and requirements lives in `docs/experts-report.md`. All 73 findings (10 critical, 34 major, 29 minor) have been resolved. The report remains useful as a reference for design decisions and trade-offs documented during the review process.
 
 ## Architecture
 
