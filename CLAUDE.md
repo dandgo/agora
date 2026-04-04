@@ -23,6 +23,10 @@ Implementation specs live in `docs/specs/`. Each file (`S01` through `S21`) cove
 
 Cross-cutting concerns (testing FR-18, security NFR-12, atomic writes NFR-09) are baked into each relevant spec as acceptance criteria rather than standalone tasks.
 
+## Experts Review
+
+A 5-reviewer validation of all specs and requirements lives in `docs/experts-report.md`. It tracks 73 findings (10 critical, 34 major, 29 minor) with checkbox progress. Consult this report before modifying any spec — it identifies known gaps, overlaps, and inconsistencies that must be resolved.
+
 ## Architecture
 
 ```
@@ -39,7 +43,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 - **Language**: Python
 - **LLM routing**: `litellm` (supports LM Studio, Ollama, Anthropic, OpenAI, OpenRouter)
 - **File watching**: `watchdog`
-- **Format conversion**: `pypdf`, `beautifulsoup4`, `python-docx`, `pandas`, `nbconvert`
+- **Format conversion**: `pypdf`, `beautifulsoup4`, `python-docx`, `csv` (stdlib), `nbformat`
 - **Agent**: Custom ReAct implementation (no framework)
 - **Install**: `pip install agora-kb` / `pipx install agora-kb`
 
@@ -47,7 +51,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 - **No embeddings** — plain markdown is the entire knowledge representation
 - **Incremental processing** — only new/changed files reprocessed; SHA-256 for change detection
-- **Atomic writes** — temp file + `os.rename()` for file-sync safety
+- **Atomic writes** — temp file + `os.replace()` for file-sync safety
 - **Idempotent rewrites** — LLM rewrites full articles each time, no incremental merge
 - **Layered config** — CLI flags > project `.agora/settings.json` > user `~/.agora/settings.json`
 - **Context-aware chunking** — chunk size computed dynamically from model context window
