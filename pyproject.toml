@@ -27,7 +27,6 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-timeout>=2.0",
     "ruff>=0.4",
-    "mypy>=1.10",
     "pyright>=1.1",
 ]
 dashboard = [
@@ -54,11 +53,6 @@ line-length = 99
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B", "SIM", "RUF"]
-
-[tool.mypy]
-python_version = "3.11"
-strict = true
-warn_return_any = true
 
 [tool.pyright]
 pythonVersion = "3.11"
