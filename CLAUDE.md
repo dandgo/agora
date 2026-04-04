@@ -23,6 +23,22 @@ Implementation specs live in `docs/specs/`. Each file covers a discrete implemen
 
 Cross-cutting concerns (testing FR-18, security NFR-12, atomic writes NFR-09) are baked into each relevant spec as acceptance criteria rather than standalone tasks.
 
+## Build Sequence
+
+**Phase 1 is fully parallelizable** (all 5 specs are independent).
+
+**Phase 2 is a sequential critical path:**
+```
+S06a (LLM Client & Chunking)
+  └─→ S06 (ReAct Agent)
+      └─→ S07 (Wiki Structure)
+          └─→ S08 (Daemon Lifecycle)
+              └─→ S09 (Error Handling)
+                  └─→ S10 (Token Budgets) ← can run parallel after S08
+```
+
+Once S07 (wiki writer) is complete, S11+ (features) can begin. **Phase 2 is strictly sequential**, taking ~7–8 person-weeks. Plan accordingly.
+
 ## Experts Review
 
 A 5-reviewer validation of all specs and requirements lives in `docs/experts-report.md`. It tracks 73 findings (10 critical, 34 major, 29 minor) with checkbox progress. Consult this report before modifying any spec — it identifies known gaps, overlaps, and inconsistencies that must be resolved.
