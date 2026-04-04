@@ -6,6 +6,7 @@ __all__ = [
     "ConfigError",
     "DaemonError",
     "ErrorClassification",
+    "LockTimeoutError",
     "PermanentError",
     "ReChunkRequired",
     "TransientError",
@@ -40,6 +41,10 @@ class ConfigError(AgoraError):
 
 class DaemonError(AgoraError):
     """Daemon lifecycle error (already running, not running, failed to start)."""
+
+
+class LockTimeoutError(AgoraError):
+    """Lock acquisition timed out."""
 
 
 class ReChunkRequired(AgoraError):

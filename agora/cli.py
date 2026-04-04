@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from agora.config import compiled_defaults, deep_merge
-from agora.errors import AgoraError, ConfigError, DaemonError
+from agora.errors import AgoraError, ConfigError, DaemonError, LockTimeoutError
 from agora.util import atomic_write
 
 EXIT_SUCCESS = 0
@@ -234,6 +234,9 @@ def main() -> None:
     except ConfigError as exc:
         click.echo(f"Config error: {exc}", err=True)
         sys.exit(EXIT_CONFIG)
+    except LockTimeoutError as exc:
+        click.echo(f"Lock error: {exc}", err=True)
+        sys.exit(EXIT_DAEMON)
     except DaemonError as exc:
         click.echo(f"Daemon error: {exc}", err=True)
         sys.exit(EXIT_DAEMON)
