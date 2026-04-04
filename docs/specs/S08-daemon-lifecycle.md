@@ -27,27 +27,114 @@ Implement the daemon process: `agora start` (daemonizes by default), `agora star
 - **Deployment**: `docs/requirements.md` — Deployment section (daemon, graceful shutdown)
 - **Ingest Pipeline**: `docs/requirements.md` — Ingest Pipeline section (watchdog trigger)
 
+## Architecture
+
+### Concurrency Model
+
+The daemon uses **synchronous main loop + background thread for filesystem watching**:
+
+- **Main event loop**: Synchronous, single-threaded. Processes files from the queue sequentially (FIFO by mtime). This is the critical section where file I/O, agent execution, and wiki writes happen.
+- **Watchdog thread**: `watchdog.Observer` runs in its own background thread (managed by the `watchdog` library). It monitors `raw/` and enqueues detected files without blocking the main loop.
+- **Signal handlers**: Registered for SIGTERM, SIGINT, SIGHUP using Python's `signal` module (not async signals). These set a global `_shutdown_requested` flag that the main loop checks between files.
+- **Graceful shutdown**: When `_shutdown_requested` is set, the main loop finishes the current file (does not abort mid-processing), then breaks its event loop.
+
+**Why not asyncio:** Watchdog does not have native async support (it uses threading). Mixing async agent code with synchronous watchdog would require awkward thread bridges. A synchronous main loop with watchdog's thread is simpler and sufficient for v1.
+
+**Thread safety:**
+
+- **Queue** (file list to process): Protected by `threading.Lock` or `queue.Queue` (thread-safe collection)
+- **Current file state** (what's being processed): Shared state with minimal critical sections
+- **SQLite connection**: Daemon holds single long-lived connection (S02), no per-thread connections
+- **Shutdown flag** (`_shutdown_requested`): Simple `bool`, read by main loop, written by signal handlers
+
+**Interaction between components:**
+
+1. Daemon starts → registers signal handlers
+2. Watchdog observer starts in background thread
+3. Main loop:
+   - Drains catch-up queue first (synchronous scan of `raw/`)
+   - Polls file queue (blocking or with timeout)
+   - Dequeues file, runs agent, writes wiki
+   - Loop checks `_shutdown_requested` between files
+4. Signal handler received → sets `_shutdown_requested`
+5. Main loop detects flag, finishes current file, breaks
+6. Watchdog observer stopped (waits for background thread)
+7. Daemon exits
+
+### Daemonization
+
+**On `agora start` (without `--foreground`):**
+
+1. Check if daemon is already running (PID file at `.agora/daemon.pid`)
+2. If running: error and exit
+3. Fork to background (or use `python-daemon` library for cross-platform daemonization)
+4. Write PID to `.agora/daemon.pid` (atomic write — temp + rename)
+5. Redirect stdout/stderr to `.agora/daemon.log` (or configured log path)
+6. Start the event loop
+
+**On `agora start --foreground`:**
+
+1. Run in current process (do not fork)
+2. Log to stdout/stderr (human-readable)
+3. Allow Ctrl+C to trigger shutdown
+
+**Startup sequence:**
+
+1. Initialize SQLite connection with pragmas (S02)
+2. Register signal handlers
+3. Start watchdog observer
+4. Run catch-up scan synchronously (reconcile `raw/` with SQLite state)
+5. Enter main event loop (poll queue, process files)
+
+### Graceful Shutdown
+
+**On SIGTERM or Ctrl+C:**
+
+1. Signal handler sets `_shutdown_requested` flag
+2. Main loop detects flag between files
+3. Completes the current file (does not abort mid-processing, does not force-kill the agent)
+4. Breaks event loop
+5. Stops watchdog observer (waits for background thread)
+6. Closes SQLite connection
+7. Removes PID file
+8. Exits with code 0
+
+**Timeout for shutdown:** If a file is taking too long, the daemon does not have a timeout. The assumption is that the agent itself (S06) has token budgets and stopping conditions. If an agent is truly hung, the user can force-kill the daemon.
+
 ## Acceptance Criteria
 
+- [ ] **Concurrency model**: Synchronous main loop + background watchdog thread
+- [ ] **Main event loop**: Sequential FIFO processing of files; no async/await
+- [ ] **Watchdog integration**: `watchdog.Observer` runs in background thread (library-managed); enqueues files without blocking main loop
+- [ ] **Thread safety**: File queue protected by `threading.Lock` or `queue.Queue`; shutdown flag is simple `bool` read by main loop
+- [ ] **Signal handlers**: SIGTERM, SIGINT, SIGHUP registered to set `_shutdown_requested` flag (not async signals)
+- [ ] **Graceful shutdown**: Main loop checks `_shutdown_requested` between files; finishes current file before exit
+- [ ] **Daemonization**: PID file at `.agora/daemon.pid` (atomic write); stdout/stderr redirected to `.agora/daemon.log`
+- [ ] **PID file management**: `agora start` checks for existing PID; `agora stop` reads PID and sends signal
 - [ ] `agora start` daemonizes the process (background)
-- [ ] `agora start --foreground` runs in foreground with stdout logging
-- [ ] `agora stop` sends graceful shutdown signal; daemon finishes current file then exits
-- [ ] `agora status` reports: daemon health, queue size, last processed file
-- [ ] Ctrl+C triggers same graceful shutdown as `agora stop`
-- [ ] **Catch-up scan** before watch mode:
+- [ ] `agora start --foreground` runs in foreground with stdout logging (no PID file, log to stderr)
+- [ ] `agora stop` sends SIGTERM to daemon; daemon finishes current file then exits
+- [ ] `agora status` reports: daemon health (running/stopped), PID (if running), queue size, last processed file, uptime
+- [ ] Ctrl+C in foreground mode triggers same graceful shutdown as `agora stop` (via SIGINT handler)
+- [ ] **Catch-up scan** before watch mode (synchronous, before entering main loop):
   - Scan `raw/` excluding `_failed/` and `_retracted/`
   - Not found in DB → queue as new
   - Found with `pending`/`processing`/`failed` → re-queue (regardless of hash)
   - Found with `done` + hash matches → skip
   - Found with `done` + hash differs → queue for re-ingest
   - Queue ordered FIFO by `mtime`
-  - Drain catch-up queue, then enter watch mode
-- [ ] `watchdog` monitors `raw/` for new/changed files, triggers ingest pipeline
-- [ ] Processing order: sequential FIFO by `mtime`
+  - Drain catch-up queue, then enter main event loop
+- [ ] `watchdog` monitors `raw/` for new/changed files, enqueues them immediately (async to main loop)
+- [ ] Processing order: sequential FIFO by `mtime` (catch-up queue, then watch-mode queue)
 - [ ] Daemon holds file lock during writes (S04)
 - [ ] Daemon pauses (not exits) on budget exhaustion (FR-16 — enforced by S10)
 - [ ] Daemon stays alive during LLM outage (NFR-14 — enforced by S09)
-- [ ] Tests: integration tests for catch-up logic, signal handling, status reporting
+- [ ] **Startup sequence** documented: init SQLite → register signals → start watchdog → catch-up scan → enter main loop
+- [ ] **Shutdown sequence** documented: set flag → finish current file → stop watchdog → close SQLite → remove PID file
+- [ ] Tests: unit tests for catch-up reconciliation logic
+- [ ] Tests: integration tests for signal handling (SIGTERM, SIGINT, SIGHUP)
+- [ ] Tests: integration tests for graceful shutdown (verify current file completes, PID file removed)
+- [ ] Tests: integration tests for watchdog enqueue under concurrent file operations
 
 ## NFRs Applied
 

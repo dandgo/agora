@@ -22,10 +22,10 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | Severity | Total | Fixed | Remaining |
 |----------|-------|-------|-----------|
-| CRITICAL | 10    | 8     | 2         |
+| CRITICAL | 10    | 9     | 1         |
 | MAJOR    | 34    | 11    | 23        |
 | MINOR    | 29    | 4     | 25        |
-| **Total**| **73**| **23**| **50**    |
+| **Total**| **73**| **24**| **49**    |
 
 ---
 
@@ -56,7 +56,7 @@ After deduplication across reviewers, the findings below represent **73 unique i
 
 | ID     | Finding | Spec | Flagged By | Status |
 |--------|---------|------|------------|--------|
-| C-07   | Daemon concurrency model is completely undefined. No spec defines whether the daemon uses threading, asyncio, or a simple synchronous loop. Watchdog spawns its own thread. Health-check polling (S09) needs concurrency. The interaction between these components is unspecified. | S08 | Python, Architect | `[ ]` TODO |
+| C-07   | Daemon concurrency model is completely undefined. No spec defines whether the daemon uses threading, asyncio, or a simple synchronous loop. Watchdog spawns its own thread. Health-check polling (S09) needs concurrency. The interaction between these components is unspecified. | S08 | Python, Architect | `[x]` DONE |
 
 ### NFR-12 — Input Sanitization
 
