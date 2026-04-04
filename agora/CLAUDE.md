@@ -22,6 +22,5 @@ util.py       — atomic_write() (fsync + os.replace)
 - **All DB access through `state.get_connection()`** — no direct `sqlite3.connect()` calls anywhere in the package. This guarantees WAL mode and all pragmas are applied uniformly.
 - **`isolation_level=""`** on all connections — disables legacy autocommit. Use `with conn:` for write transactions.
 - **State transitions as thin functions** — not a class. Each enforces valid source state via SQL `WHERE` clause and raises `ValueError` on no-op.
-- **`from __future__ import annotations`** in every module — required for `X | Y` union syntax on Python 3.11.
 - **Imports from `agora.*` only** — no cross-package imports outside the `agora` namespace at Phase 1. `agora.errors` is the only internal dependency for `state.py`.
 - **`__all__` defined in every module** — controls public API surface.

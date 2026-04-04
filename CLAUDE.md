@@ -78,7 +78,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 ## Tech Stack
 
-- **Language**: Python >=3.11
+- **Language**: Python >=3.14
 - **Build**: `hatchling` backend, `pyproject.toml` (see S01 for full dependency list)
 - **CLI**: `click` (ADR-010)
 - **LLM routing**: `litellm` (supports LM Studio, Ollama, Anthropic, OpenAI, OpenRouter)

@@ -42,7 +42,7 @@ def sample_files() -> Path:
 
 
 @pytest.fixture()
-def state_db(tmp_path: Path) -> Generator[sqlite3.Connection, None, None]:
+def state_db(tmp_path: Path) -> Generator[sqlite3.Connection]:
     """Provide a file-backed SQLite database with full schema for unit tests.
 
     Uses a file in ``tmp_path`` so WAL mode works correctly (WAL is not
@@ -56,7 +56,7 @@ def state_db(tmp_path: Path) -> Generator[sqlite3.Connection, None, None]:
 
 
 @pytest.fixture()
-def state_db_wal(tmp_path: Path) -> Generator[tuple[Path, sqlite3.Connection], None, None]:
+def state_db_wal(tmp_path: Path) -> Generator[tuple[Path, sqlite3.Connection]]:
     """Provide a file-backed WAL-mode database for integration tests.
 
     Returns a ``(db_path, conn)`` tuple so tests can open additional
