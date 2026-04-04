@@ -96,8 +96,6 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 - `docs/requirements.md` — full requirements document with FRs, NFRs, and design details
 - `docs/specs/` — 22 implementation specs organized in 4 phases (see `docs/specs/CLAUDE.md`)
 - `docs/architecture/decisions/` — 20 ADRs (see `docs/architecture/decisions/CLAUDE.md`)
-- `docs/validation-report.md` — spec validation report (58 findings from 5-agent review team)
-
 ## Validation Agents
 
 Reusable spec validation agents live in `.claude/agents/`. Run `@validate-specs` to orchestrate all 5 in parallel, or target individual agents:
