@@ -8,11 +8,19 @@ Agora is a personal LLM-powered knowledge base system inspired by Andrej Karpath
 
 **This is not a RAG system.** No vector store, no embeddings, no retrieval pipeline. The `.md` files are the context — the agent reads indexes, summaries, and articles directly. Context is bounded per operation regardless of wiki size (see ADR-012).
 
-## Current State
+## Project Structure
 
-**S01 (Project Scaffolding & Config) is implemented.** The foundation is in place: typed config (`AgoraConfig` dataclass tree with `dacite` loading), `agora.errors` module (all shared error types), `agora.util` (`atomic_write`), `click` CLI skeleton with `init` subcommand, exit codes, and full test coverage (unit + integration).
-
-S02–S05 are next (parallel after S01). The full specification lives in `docs/requirements.md`.
+```
+agora/                  — main Python package (see agora/CLAUDE.md)
+tests/                  — test suite (unit/, integration/, fixtures/, golden/)
+  conftest.py           — shared pytest fixtures (tmp_agora_dir, state_db, state_db_wal, mock_llm)
+docs/
+  requirements.md       — full requirements (FRs, NFRs, design details)
+  specs/                — 22 implementation specs in 4 phases (see docs/specs/CLAUDE.md)
+  architecture/decisions/ — ADRs (see docs/architecture/decisions/CLAUDE.md)
+scripts/
+  validate_specs.py     — deterministic cross-reference checks (10 checks)
+```
 
 ## Specs
 
@@ -70,7 +78,7 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 
 ## Tech Stack
 
-- **Language**: Python >=3.11
+- **Language**: Python >=3.14
 - **Build**: `hatchling` backend, `pyproject.toml` (see S01 for full dependency list)
 - **CLI**: `click` (ADR-010)
 - **LLM routing**: `litellm` (supports LM Studio, Ollama, Anthropic, OpenAI, OpenRouter)
@@ -107,6 +115,16 @@ raw/ --> [ReAct Agent] --> wiki/ (.md)
 Run `@validate-specs` to validate specs, fix all findings, and update the checklist. It runs the deterministic script, fixes mechanical issues, reviews judgment items, and updates `docs/specs/validation-checklist.yaml` automatically.
 
 Run `python scripts/validate_specs.py` standalone if you only want to check without fixing.
+
+## Pre-Commit Checks
+
+Before finishing any implementation work, always run these checks and fix all errors:
+
+```bash
+uv run ruff check agora/ tests/       # lint (must pass with zero errors)
+uv run pyright agora/ tests/           # type check (must pass with zero errors)
+uv run pytest                          # tests (must all pass)
+```
 
 ## CLI Entry Points
 
